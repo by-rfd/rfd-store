@@ -20,6 +20,9 @@ import {
   Trash2,
   Plus,
   Clock,
+  Edit2,
+  RotateCcw,
+  AlertTriangle,
 } from 'lucide-react';
 import {
   BentoCard,
@@ -104,9 +107,36 @@ export const FinanceView: React.FC<Props> = ({
   const [physicalCash, setPhysicalCash] = useState('');
   const [shiftNotes, setShiftNotes] = useState('');
 
+  // Account editing
+  const [editingAccount, setEditingAccount] = useState<Account | null>(null);
+  const [editAccountForm, setEditAccountForm] = useState({
+    name: '',
+    type: 'bank' as 'cash' | 'bank' | 'qris' | 'other',
+    accountNumber: '',
+    bankName: '',
+    initialBalance: '0',
+    currentBalance: '0',
+    isDefault: false,
+  });
+
+  // Reset to zero modal
+  const [showResetModal, setShowResetModal] = useState(false);
+  const [resetAccountsAndJournals, setResetAccountsAndJournals] = useState(true);
+  const [clearInvoicesAndStats, setClearInvoicesAndStats] = useState(false);
+
+  // Unified in-app delete modal for expense / income / account / transfer / shift
+  const [confirmDelete, setConfirmDelete] = useState<{
+    kind: 'expense' | 'income' | 'account' | 'transfer' | 'shift';
+    id: string;
+    title: string;
+    description: string;
+  } | null>(null);
+  const [deletingItem, setDeletingItem] = useState(false);
+
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const isAdmin = currentUser.role === 'admin';
   const openShift = shifts.find((s) => s.status === 'open');
 
   const handleExpenseSubmit = async (e: React.FormEvent) => {
@@ -144,16 +174,6 @@ export const FinanceView: React.FC<Props> = ({
     }
   };
 
-  const handleDeleteExpense = async (id: string) => {
-    if (!window.confirm('Hapus catatan pengeluaran ini? Saldo rekening akan dikembalikan otomatis.')) return;
-    try {
-      await api.deleteExpense(id);
-      onRefresh();
-    } catch (err: any) {
-      alert(err.message || 'Gagal menghapus pengeluaran.');
-    }
-  };
-
   const handleIncomeSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!incomeForm.amount || Number(incomeForm.amount) <= 0) {
@@ -186,16 +206,6 @@ export const FinanceView: React.FC<Props> = ({
       setError(err.message || 'Gagal menyimpan pemasukan.');
     } finally {
       setSaving(false);
-    }
-  };
-
-  const handleDeleteIncome = async (id: string) => {
-    if (!window.confirm('Hapus catatan pemasukan ini? Saldo rekening akan disesuaikan otomatis.')) return;
-    try {
-      await api.deleteIncome(id);
-      onRefresh();
-    } catch (err: any) {
-      alert(err.message || 'Gagal menghapus pemasukan.');
     }
   };
 
@@ -256,6 +266,88 @@ export const FinanceView: React.FC<Props> = ({
       onRefresh();
     } catch (err: any) {
       setError(err.message || 'Gagal menambah rekening.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const openEditAccountModal = (acc: Account) => {
+    setError(null);
+    setEditingAccount(acc);
+    setEditAccountForm({
+      name: acc.name,
+      type: acc.type,
+      accountNumber: acc.accountNumber || '',
+      bankName: acc.bankName || '',
+      initialBalance: String(acc.initialBalance ?? 0),
+      currentBalance: String(acc.currentBalance ?? 0),
+      isDefault: Boolean(acc.isDefault),
+    });
+  };
+
+  const handleUpdateAccount = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingAccount) return;
+    if (!editAccountForm.name.trim()) {
+      setError('Nama rekening wajib diisi.');
+      return;
+    }
+    setSaving(true);
+    setError(null);
+    try {
+      await api.updateAccount(editingAccount.id, {
+        name: editAccountForm.name.trim(),
+        type: editAccountForm.type,
+        accountNumber: editAccountForm.accountNumber.trim(),
+        bankName: editAccountForm.bankName.trim(),
+        initialBalance: Number(editAccountForm.initialBalance) || 0,
+        currentBalance: Number(editAccountForm.currentBalance) || 0,
+        isDefault: editAccountForm.isDefault,
+      });
+      setEditingAccount(null);
+      onRefresh();
+    } catch (err: any) {
+      setError(err.message || 'Gagal memperbarui rekening.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleExecuteConfirmDelete = async () => {
+    if (!confirmDelete) return;
+    setDeletingItem(true);
+    setError(null);
+    try {
+      if (confirmDelete.kind === 'expense') await api.deleteExpense(confirmDelete.id);
+      else if (confirmDelete.kind === 'income') await api.deleteIncome(confirmDelete.id);
+      else if (confirmDelete.kind === 'account') await api.deleteAccount(confirmDelete.id);
+      else if (confirmDelete.kind === 'transfer') await api.deleteTransfer(confirmDelete.id);
+      else if (confirmDelete.kind === 'shift') await api.deleteShift(confirmDelete.id);
+      setConfirmDelete(null);
+      onRefresh();
+    } catch (err: any) {
+      setError(err.message || 'Gagal menghapus data.');
+    } finally {
+      setDeletingItem(false);
+    }
+  };
+
+  const handleResetFinanceToZero = async () => {
+    if (!resetAccountsAndJournals && !clearInvoicesAndStats) {
+      setError('Pilih minimal satu cakupan reset.');
+      return;
+    }
+    setSaving(true);
+    setError(null);
+    try {
+      await api.resetFinanceToZero({
+        resetAccountsAndJournals,
+        clearInvoicesAndStats,
+      });
+      setShowResetModal(false);
+      onRefresh();
+    } catch (err: any) {
+      setError(err.message || 'Gagal mereset data keuangan ke nol.');
     } finally {
       setSaving(false);
     }
@@ -346,6 +438,22 @@ export const FinanceView: React.FC<Props> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {isAdmin && (
+            <button
+              type="button"
+              onClick={() => {
+                setError(null);
+                setResetAccountsAndJournals(true);
+                setClearInvoicesAndStats(false);
+                setShowResetModal(true);
+              }}
+              className="neu-btn text-rose-600 hover:bg-rose-50 text-xs font-semibold px-4 py-2.5 rounded-full flex items-center gap-1.5 cursor-pointer"
+              title="Nol-kan saldo akun dan bersihkan catatan keuangan awal"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span>Mulai dari Nol</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={() => {
@@ -508,13 +616,24 @@ export const FinanceView: React.FC<Props> = ({
                     </div>
                     <div className="flex items-center gap-2 shrink-0">
                       <span className="font-mono-numbers font-bold text-rose-700">-{formatRupiah(exp.amount)}</span>
-                      <button
-                        onClick={() => handleDeleteExpense(exp.id)}
-                        className="neu-btn p-1.5 rounded-full text-slate-400 hover:text-rose-600 cursor-pointer"
-                        title="Hapus Pengeluaran"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
+                      {isAdmin && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setError(null);
+                            setConfirmDelete({
+                              kind: 'expense',
+                              id: exp.id,
+                              title: `Hapus Pengeluaran "${exp.category}"?`,
+                              description: `Catatan pengeluaran sebesar ${formatRupiah(exp.amount)} akan dihapus dan saldo ${exp.accountName} akan dikembalikan otomatis.`,
+                            });
+                          }}
+                          className="neu-btn p-1.5 rounded-full text-slate-400 hover:text-rose-600 cursor-pointer"
+                          title="Hapus Pengeluaran"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
                     </div>
                   </div>
                 ))
@@ -545,13 +664,24 @@ export const FinanceView: React.FC<Props> = ({
                     </div>
                     <div className="flex items-center gap-2 shrink-0">
                       <span className="font-mono-numbers font-bold text-teal-700">+{formatRupiah(inc.amount)}</span>
-                      <button
-                        onClick={() => handleDeleteIncome(inc.id)}
-                        className="neu-btn p-1.5 rounded-full text-slate-400 hover:text-rose-600 cursor-pointer"
-                        title="Hapus Pemasukan"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
+                      {isAdmin && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setError(null);
+                            setConfirmDelete({
+                              kind: 'income',
+                              id: inc.id,
+                              title: `Hapus Pemasukan "${inc.category}"?`,
+                              description: `Catatan pemasukan sebesar ${formatRupiah(inc.amount)} akan dihapus dan saldo ${inc.accountName} akan disesuaikan otomatis.`,
+                            });
+                          }}
+                          className="neu-btn p-1.5 rounded-full text-slate-400 hover:text-rose-600 cursor-pointer"
+                          title="Hapus Pemasukan"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
                     </div>
                   </div>
                 ))
@@ -564,40 +694,90 @@ export const FinanceView: React.FC<Props> = ({
       {/* TAB 2: REKENING, KAS & RIWAYAT TRANSFER */}
       {activeTab === 'accounts' && (
         <div className="lg:col-span-12 space-y-5">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="font-display font-bold text-slate-900 text-base">Daftar Akun Kas & Bank</h2>
-            <button
-              onClick={() => {
-                setError(null);
-                setShowAccountModal(true);
-              }}
-              className="neu-btn-primary text-white text-xs font-semibold px-4 py-2 rounded-full flex items-center gap-1.5 cursor-pointer"
-            >
-              <Plus className="w-4 h-4" />
-              <span>Tambah Rekening</span>
-            </button>
+            <div className="flex items-center gap-2">
+              {isAdmin && accounts.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setError(null);
+                    setResetAccountsAndJournals(true);
+                    setClearInvoicesAndStats(false);
+                    setShowResetModal(true);
+                  }}
+                  className="neu-btn text-rose-600 hover:bg-rose-50 text-xs font-semibold px-4 py-2 rounded-full flex items-center gap-1.5 cursor-pointer"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>Nol-kan Semua Saldo</span>
+                </button>
+              )}
+              <button
+                onClick={() => {
+                  setError(null);
+                  setShowAccountModal(true);
+                }}
+                className="neu-btn-primary text-white text-xs font-semibold px-4 py-2 rounded-full flex items-center gap-1.5 cursor-pointer"
+              >
+                <Plus className="w-4 h-4" />
+                <span>Tambah Rekening</span>
+              </button>
+            </div>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
             {accounts.map((acc) => (
-              <BentoCard key={acc.id} interactive className="p-5">
-                <div className="flex justify-between items-center text-xs text-slate-500 mb-2">
-                  <span className="font-display font-bold text-slate-900 text-sm">{acc.name}</span>
-                  <span className="uppercase text-[11px] font-mono-numbers font-semibold text-indigo-600">
-                    {acc.type}
-                  </span>
-                </div>
-                <div className="font-display text-2xl font-extrabold tabular-nums text-teal-700 mt-2">
-                  {formatRupiah(acc.currentBalance)}
-                </div>
-                {acc.accountNumber && (
-                  <div className="text-xs text-slate-500 font-mono-numbers mt-1">
-                    No · {acc.accountNumber}
+              <BentoCard key={acc.id} interactive className="p-5 flex flex-col justify-between">
+                <div>
+                  <div className="flex justify-between items-center text-xs text-slate-500 mb-2">
+                    <span className="font-display font-bold text-slate-900 text-sm truncate pr-2">{acc.name}</span>
+                    <span className="uppercase text-[11px] font-mono-numbers font-semibold text-indigo-600 shrink-0">
+                      {acc.type}
+                    </span>
                   </div>
-                )}
-                <div className="text-[11px] text-slate-400 mt-4 pt-3 border-t border-slate-200/70 flex justify-between font-mono-numbers">
-                  <span>Awal: {formatRupiah(acc.initialBalance)}</span>
-                  <span>{acc.isDefault ? 'Kasir Utama' : 'Aktif'}</span>
+                  <div className="font-display text-2xl font-extrabold tabular-nums text-teal-700 mt-2">
+                    {formatRupiah(acc.currentBalance)}
+                  </div>
+                  {acc.accountNumber && (
+                    <div className="text-xs text-slate-500 font-mono-numbers mt-1">
+                      No · {acc.accountNumber}
+                    </div>
+                  )}
+                </div>
+                <div className="text-[11px] text-slate-400 mt-4 pt-3 border-t border-slate-200/70 flex items-center justify-between gap-2 font-mono-numbers">
+                  <div className="truncate">
+                    <span>Awal: {formatRupiah(acc.initialBalance)}</span>
+                    <span className="mx-1">·</span>
+                    <span>{acc.isDefault ? 'Utama' : 'Aktif'}</span>
+                  </div>
+                  {isAdmin && (
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => openEditAccountModal(acc)}
+                        className="neu-btn p-1.5 rounded-full text-[#5B4DF4] hover:bg-indigo-50 cursor-pointer"
+                        title="Edit / Atur Saldo Rekening"
+                      >
+                        <Edit2 className="w-3 h-3" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setError(null);
+                          setConfirmDelete({
+                            kind: 'account',
+                            id: acc.id,
+                            title: `Hapus Rekening "${acc.name}"?`,
+                            description: `Akun kas/rekening ini (saldo saat ini ${formatRupiah(acc.currentBalance)}) akan dihapus dari daftar rekening toko.`,
+                          });
+                        }}
+                        className="neu-btn p-1.5 rounded-full text-rose-600 hover:bg-rose-50 cursor-pointer"
+                        title="Hapus Rekening"
+                      >
+                        <Trash2 className="w-3 h-3" />
+                      </button>
+                    </div>
+                  )}
                 </div>
               </BentoCard>
             ))}
@@ -625,8 +805,28 @@ export const FinanceView: React.FC<Props> = ({
                         {trf.note || 'Transfer saldo internal'} · {formatDateTime(trf.date)} · {trf.cashierName}
                       </div>
                     </div>
-                    <div className="font-mono-numbers font-bold text-indigo-700 shrink-0">
-                      {formatRupiah(trf.amount)}
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span className="font-mono-numbers font-bold text-indigo-700">
+                        {formatRupiah(trf.amount)}
+                      </span>
+                      {isAdmin && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setError(null);
+                            setConfirmDelete({
+                              kind: 'transfer',
+                              id: trf.id,
+                              title: `Hapus Mutasi Transfer ${formatRupiah(trf.amount)}?`,
+                              description: `Transfer dari ${trf.fromAccountName} ke ${trf.toAccountName} akan dihapus dan saldo kedua rekening akan dikembalikan.`,
+                            });
+                          }}
+                          className="neu-btn p-1.5 rounded-full text-slate-400 hover:text-rose-600 cursor-pointer"
+                          title="Hapus Riwayat Transfer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
                     </div>
                   </div>
                 ))
@@ -805,13 +1005,14 @@ export const FinanceView: React.FC<Props> = ({
                     <th className="py-3 px-4 text-right">Kas Sistem</th>
                     <th className="py-3 px-4 text-right">Kas Fisik</th>
                     <th className="py-3 px-4 text-right">Selisih</th>
-                    <th className="py-3 px-5">Status</th>
+                    <th className="py-3 px-4">Status</th>
+                    {isAdmin && <th className="py-3 px-5 text-right">Aksi</th>}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-200/55">
                   {shifts.length === 0 ? (
                     <tr>
-                      <td colSpan={7} className="p-8 text-center text-slate-400">
+                      <td colSpan={isAdmin ? 8 : 7} className="p-8 text-center text-slate-400">
                         Belum ada riwayat shift kasir.
                       </td>
                     </tr>
@@ -837,11 +1038,31 @@ export const FinanceView: React.FC<Props> = ({
                             '-'
                           )}
                         </td>
-                        <td className="py-3 px-5">
+                        <td className="py-3 px-4">
                           <span className={`font-bold text-[11px] ${s.status === 'open' ? 'text-teal-600' : 'text-slate-500'}`}>
                             {s.status === 'open' ? 'Aktif' : 'Selesai'}
                           </span>
                         </td>
+                        {isAdmin && (
+                          <td className="py-3 px-5 text-right">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setError(null);
+                                setConfirmDelete({
+                                  kind: 'shift',
+                                  id: s.id,
+                                  title: `Hapus Riwayat Shift "${s.cashierName}"?`,
+                                  description: `Catatan shift kasir pada ${formatDateTime(s.openedAt)} akan dihapus permanen.`,
+                                });
+                              }}
+                              className="neu-btn p-1.5 rounded-full text-slate-400 hover:text-rose-600 cursor-pointer"
+                              title="Hapus Riwayat Shift"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </td>
+                        )}
                       </tr>
                     ))
                   )}
@@ -1398,6 +1619,305 @@ export const FinanceView: React.FC<Props> = ({
                   </button>
                 </div>
               </form>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Modal Edit / Atur Saldo Rekening */}
+      <AnimatePresence>
+        {editingAccount && (
+          <motion.div
+            variants={modalBackdropVariants}
+            initial="hidden"
+            animate="visible"
+            exit="exit"
+            className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/40 backdrop-blur-sm flex justify-center p-4"
+          >
+            <motion.div
+              variants={modalPanelVariants}
+              className="bento-card relative flex flex-col rounded-[28px] max-w-md w-full my-auto p-6 text-xs text-slate-800"
+            >
+              <div className="flex items-center justify-between pb-4 border-b border-slate-200/70 mb-4">
+                <h2 className="font-display text-base font-extrabold text-slate-900">
+                  Edit & Atur Saldo Rekening
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => setEditingAccount(null)}
+                  className="neu-btn p-2 rounded-full text-slate-500 cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              {error && <div className="p-3 bg-rose-50 border border-rose-200 rounded-2xl text-rose-700 mb-4">{error}</div>}
+
+              <form onSubmit={handleUpdateAccount} className="space-y-3">
+                <div>
+                  <label className="block text-slate-700 mb-1 font-semibold">Nama Akun *</label>
+                  <input
+                    type="text"
+                    value={editAccountForm.name}
+                    onChange={(e) => setEditAccountForm({ ...editAccountForm, name: e.target.value })}
+                    className="neu-input w-full rounded-2xl px-3.5 py-2.5 focus:outline-none"
+                  />
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-slate-700 mb-1 font-semibold">Tipe</label>
+                    <select
+                      value={editAccountForm.type}
+                      onChange={(e: any) => setEditAccountForm({ ...editAccountForm, type: e.target.value })}
+                      className="neu-input w-full rounded-2xl px-3.5 py-2.5 focus:outline-none"
+                    >
+                      <option value="cash">Kas Tunai</option>
+                      <option value="bank">Bank Transfer</option>
+                      <option value="qris">QRIS</option>
+                      <option value="other">Lainnya</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-slate-700 mb-1 font-semibold">No. Rekening</label>
+                    <input
+                      type="text"
+                      value={editAccountForm.accountNumber}
+                      onChange={(e) => setEditAccountForm({ ...editAccountForm, accountNumber: e.target.value })}
+                      className="neu-input w-full rounded-2xl px-3.5 py-2.5 font-mono-numbers focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-slate-700 mb-1 font-semibold">Saldo Awal (Rp)</label>
+                    <input
+                      type="number"
+                      value={editAccountForm.initialBalance}
+                      onChange={(e) => setEditAccountForm({ ...editAccountForm, initialBalance: e.target.value })}
+                      className="neu-input w-full rounded-2xl px-3.5 py-2.5 font-mono-numbers font-bold focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-slate-700 mb-1 font-semibold">Saldo Saat Ini (Rp)</label>
+                    <input
+                      type="number"
+                      value={editAccountForm.currentBalance}
+                      onChange={(e) => setEditAccountForm({ ...editAccountForm, currentBalance: e.target.value })}
+                      className="neu-input w-full rounded-2xl px-3.5 py-2.5 font-mono-numbers font-bold text-teal-700 focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between pt-1">
+                  <label className="flex items-center gap-2 cursor-pointer select-none text-slate-700 font-semibold">
+                    <input
+                      type="checkbox"
+                      checked={editAccountForm.isDefault}
+                      onChange={(e) => setEditAccountForm({ ...editAccountForm, isDefault: e.target.checked })}
+                      className="rounded border-slate-300 text-[#5B4DF4] focus:ring-[#5B4DF4]"
+                    />
+                    <span>Jadikan Kasir Utama</span>
+                  </label>
+
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setEditAccountForm({
+                        ...editAccountForm,
+                        initialBalance: '0',
+                        currentBalance: '0',
+                      })
+                    }
+                    className="text-[11px] font-bold text-rose-600 hover:underline flex items-center gap-1 cursor-pointer"
+                  >
+                    <RotateCcw className="w-3 h-3" />
+                    <span>Set Saldo Rp 0</span>
+                  </button>
+                </div>
+
+                <div className="flex justify-end gap-2 pt-3 border-t border-slate-200/70">
+                  <button
+                    type="button"
+                    onClick={() => setEditingAccount(null)}
+                    className="neu-btn px-4 py-2 rounded-full font-semibold cursor-pointer"
+                  >
+                    Batal
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={saving}
+                    className="neu-btn-primary text-white px-5 py-2 rounded-full font-semibold flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Save className="w-3.5 h-3.5" />
+                    <span>{saving ? 'Menyimpan...' : 'Simpan Perubahan'}</span>
+                  </button>
+                </div>
+              </form>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Modal Konfirmasi Hapus Item Keuangan */}
+      <AnimatePresence>
+        {confirmDelete && (
+          <motion.div
+            variants={modalBackdropVariants}
+            initial="hidden"
+            animate="visible"
+            exit="exit"
+            className="fixed inset-0 z-50 bg-slate-900/45 backdrop-blur-sm flex items-center justify-center p-4"
+          >
+            <motion.div
+              variants={modalPanelVariants}
+              className="bento-card rounded-[28px] p-6 max-w-md w-full space-y-4 text-xs text-slate-700"
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-center gap-2.5 text-rose-700">
+                  <div className="w-10 h-10 rounded-2xl bg-rose-100 flex items-center justify-center shrink-0">
+                    <AlertTriangle className="w-5 h-5" />
+                  </div>
+                  <h3 className="font-display font-extrabold text-base text-slate-900">
+                    {confirmDelete.title}
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setConfirmDelete(null)}
+                  className="neu-btn p-2 rounded-full text-slate-400 hover:text-slate-700 cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <p className="text-slate-600 leading-relaxed">{confirmDelete.description}</p>
+
+              {error && (
+                <div className="p-3 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700">
+                  {error}
+                </div>
+              )}
+
+              <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => setConfirmDelete(null)}
+                  disabled={deletingItem}
+                  className="neu-btn text-slate-700 px-4 py-2 rounded-full font-semibold cursor-pointer"
+                >
+                  Batal
+                </button>
+                <button
+                  type="button"
+                  onClick={handleExecuteConfirmDelete}
+                  disabled={deletingItem}
+                  className="bg-rose-600 hover:bg-rose-700 disabled:opacity-60 text-white font-semibold px-5 py-2 rounded-full flex items-center gap-1.5 cursor-pointer shadow-sm"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>{deletingItem ? 'Menghapus...' : 'Hapus'}</span>
+                </button>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Modal Mulai Dari Nol (Reset Keuangan) */}
+      <AnimatePresence>
+        {showResetModal && (
+          <motion.div
+            variants={modalBackdropVariants}
+            initial="hidden"
+            animate="visible"
+            exit="exit"
+            className="fixed inset-0 z-50 bg-slate-900/45 backdrop-blur-sm flex items-center justify-center p-4"
+          >
+            <motion.div
+              variants={modalPanelVariants}
+              className="bento-card rounded-[28px] p-6 max-w-md w-full space-y-4 text-xs text-slate-700"
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-center gap-2.5 text-rose-700">
+                  <div className="w-10 h-10 rounded-2xl bg-rose-100 flex items-center justify-center shrink-0">
+                    <RotateCcw className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <h3 className="font-display font-extrabold text-base text-slate-900">
+                      Mulai Keuangan dari Nol
+                    </h3>
+                    <p className="text-[11px] text-slate-500">
+                      Bersihkan data contoh agar pembukuan dimulai dari Rp 0
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowResetModal(false)}
+                  className="neu-btn p-2 rounded-full text-slate-400 hover:text-slate-700 cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="space-y-2.5">
+                <label className="flex items-start gap-2.5 p-3.5 rounded-2xl bg-[#F8F9FC] border border-slate-200/80 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={resetAccountsAndJournals}
+                    onChange={(e) => setResetAccountsAndJournals(e.target.checked)}
+                    className="mt-0.5 rounded border-slate-300 text-[#5B4DF4] focus:ring-[#5B4DF4]"
+                  />
+                  <div>
+                    <div className="font-bold text-slate-900">Nol-kan Saldo Rekening & Jurnal Kas</div>
+                    <div className="text-[11px] text-slate-500 mt-0.5 leading-snug">
+                      Mengatur saldo awal & saldo berjalan semua rekening ({accounts.length} akun) menjadi Rp 0 serta menghapus catatan pengeluaran, pemasukan, transfer, dan shift.
+                    </div>
+                  </div>
+                </label>
+
+                <label className="flex items-start gap-2.5 p-3.5 rounded-2xl bg-rose-50/70 border border-rose-200/80 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={clearInvoicesAndStats}
+                    onChange={(e) => setClearInvoicesAndStats(e.target.checked)}
+                    className="mt-0.5 rounded border-rose-300 text-rose-600 focus:ring-rose-500"
+                  />
+                  <div>
+                    <div className="font-bold text-rose-900">Sekaligus Hapus Semua Transaksi Invoice ({invoices.length})</div>
+                    <div className="text-[11px] text-rose-700 mt-0.5 leading-snug">
+                      Menghapus seluruh invoice/contoh transaksi dan mereset total belanja & piutang pelanggan ke Rp 0 agar dashboard & piutang benar-benar bersih dari nol.
+                    </div>
+                  </div>
+                </label>
+              </div>
+
+              {error && (
+                <div className="p-3 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700">
+                  {error}
+                </div>
+              )}
+
+              <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => setShowResetModal(false)}
+                  disabled={saving}
+                  className="neu-btn text-slate-700 px-4 py-2 rounded-full font-semibold cursor-pointer"
+                >
+                  Batal
+                </button>
+                <button
+                  type="button"
+                  onClick={handleResetFinanceToZero}
+                  disabled={saving}
+                  className="bg-rose-600 hover:bg-rose-700 disabled:opacity-60 text-white font-semibold px-5 py-2 rounded-full flex items-center gap-1.5 cursor-pointer shadow-sm"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>{saving ? 'Mereset...' : 'Reset ke Nol Sekarang'}</span>
+                </button>
+              </div>
             </motion.div>
           </motion.div>
         )}

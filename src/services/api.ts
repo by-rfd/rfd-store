@@ -80,6 +80,20 @@ function stripUndefined<T extends Record<string, any>>(obj: T): T {
   return out as T;
 }
 
+async function commitBatchOps(
+  ops: Array<(batch: ReturnType<typeof writeBatch>) => void>
+): Promise<void> {
+  const CHUNK_SIZE = 400;
+  for (let i = 0; i < ops.length; i += CHUNK_SIZE) {
+    const batch = writeBatch(db);
+    const slice = ops.slice(i, i + CHUNK_SIZE);
+    for (const apply of slice) {
+      apply(batch);
+    }
+    await batch.commit();
+  }
+}
+
 function isBootstrappedEmail(email?: string | null): boolean {
   return Boolean(email && email.toLowerCase() === BOOTSTRAPPED_OWNER_EMAIL.toLowerCase());
 }
@@ -1455,6 +1469,123 @@ export const api = {
     }
   },
 
+  deleteInvoice: async (
+    invoiceId: string,
+    options: { adjustBalances?: boolean } = { adjustBalances: true }
+  ) => {
+    const uid = auth.currentUser?.uid;
+    if (!uid) throw new Error('Sesi login tidak valid.');
+
+    let invSnap;
+    try {
+      invSnap = await getDoc(doc(db, 'invoices', invoiceId));
+    } catch (err) {
+      handleFirestoreError(err, OperationType.GET, `invoices/${invoiceId}`);
+    }
+    if (!invSnap.exists()) {
+      throw new Error('Invoice tidak ditemukan.');
+    }
+
+    const inv = normalizeDoc<Invoice>({ id: invSnap.id, ...invSnap.data() });
+    const adjustBalances = options?.adjustBalances !== false;
+    const ops: Array<(batch: ReturnType<typeof writeBatch>) => void> = [];
+
+    // Collect design blobs & tracking submissions to clean up
+    const blobIds = new Set<string>();
+    (inv.designFiles || []).forEach((df) => {
+      if (df.blobId) blobIds.add(df.blobId);
+      else if (df.url && df.url.startsWith('#blob:')) blobIds.add(df.url.replace('#blob:', ''));
+    });
+
+    if (inv.trackingCode) {
+      try {
+        const subSnap = await getDocs(
+          collection(db, 'publicTracking', inv.trackingCode, 'submissions')
+        );
+        subSnap.docs.forEach((d) => {
+          const data = d.data();
+          if (data?.blobId) blobIds.add(String(data.blobId));
+          ops.push((b) => b.delete(d.ref));
+        });
+      } catch {
+        // submissions optional or inaccessible
+      }
+    }
+
+    blobIds.forEach((bId) => {
+      if (bId) ops.push((b) => b.delete(doc(db, 'designBlobs', bId)));
+    });
+
+    // Delete invoice and public tracking lookup documents
+    ops.push((b) => b.delete(doc(db, 'invoices', invoiceId)));
+    if (inv.trackingCode) {
+      ops.push((b) => b.delete(doc(db, 'publicTracking', inv.trackingCode)));
+    }
+    const lookupKey = buildInvoiceLookupKey(inv.invoiceNumber);
+    if (lookupKey) {
+      ops.push((b) => b.delete(doc(db, 'publicTrackingByInvoice', lookupKey)));
+    }
+
+    // Optionally reverse account balances & customer stats
+    if (adjustBalances && !inv.isCanceled) {
+      const accountRefunds: Record<string, number> = {};
+      (inv.payments || []).forEach((p) => {
+        if (p.status !== 'canceled' && p.accountId && p.amount > 0) {
+          accountRefunds[p.accountId] = (accountRefunds[p.accountId] || 0) + Number(p.amount);
+        }
+      });
+
+      for (const [accId, refundAmt] of Object.entries(accountRefunds)) {
+        try {
+          const accSnap = await getDoc(doc(db, 'accounts', accId));
+          if (accSnap.exists()) {
+            const cur = Number(accSnap.data()?.currentBalance) || 0;
+            ops.push((b) =>
+              b.update(doc(db, 'accounts', accId), {
+                currentBalance: Math.max(0, cur - refundAmt),
+                updatedAt: serverTimestamp(),
+              })
+            );
+          }
+        } catch {
+          // skip missing/inaccessible account
+        }
+      }
+
+      if (inv.customerId) {
+        const custId = inv.customerId;
+        const custRef = doc(db, 'customers', custId);
+        try {
+          const custSnap = await getDoc(custRef);
+          if (custSnap.exists()) {
+            const c = custSnap.data();
+            ops.push((b) =>
+              b.update(custRef, {
+                totalOrders: Math.max(0, (Number(c.totalOrders) || 0) - 1),
+                totalSpent: Math.max(0, (Number(c.totalSpent) || 0) - (Number(inv.grandTotal) || 0)),
+                totalPaid: Math.max(0, (Number(c.totalPaid) || 0) - (Number(inv.totalPaid) || 0)),
+                outstandingBalance: Math.max(
+                  0,
+                  (Number(c.outstandingBalance) || 0) - (Number(inv.remainingBalance) || 0)
+                ),
+                updatedAt: serverTimestamp(),
+              })
+            );
+          }
+        } catch {
+          // skip if customer already deleted
+        }
+      }
+    }
+
+    try {
+      await commitBatchOps(ops);
+      return { success: true };
+    } catch (err) {
+      handleFirestoreError(err, OperationType.DELETE, `invoices/${invoiceId}`);
+    }
+  },
+
   updateDesignFileStatus: async (
     invoiceId: string,
     fileId: string,
@@ -1908,7 +2039,22 @@ export const api = {
   },
   deleteExpense: async (id: string) => {
     try {
-      await deleteDoc(doc(db, 'expenses', id));
+      const expSnap = await getDoc(doc(db, 'expenses', id));
+      if (!expSnap.exists()) return { success: true };
+      const exp = expSnap.data();
+      const batch = writeBatch(db);
+      batch.delete(doc(db, 'expenses', id));
+      if (exp.accountId) {
+        const accSnap = await getDoc(doc(db, 'accounts', exp.accountId));
+        if (accSnap.exists()) {
+          const cur = Number(accSnap.data()?.currentBalance) || 0;
+          batch.update(doc(db, 'accounts', exp.accountId), {
+            currentBalance: cur + (Number(exp.amount) || 0),
+            updatedAt: serverTimestamp(),
+          });
+        }
+      }
+      await batch.commit();
       return { success: true };
     } catch (err) {
       handleFirestoreError(err, OperationType.DELETE, `expenses/${id}`);
@@ -1960,7 +2106,22 @@ export const api = {
   },
   deleteIncome: async (id: string) => {
     try {
-      await deleteDoc(doc(db, 'incomes', id));
+      const incSnap = await getDoc(doc(db, 'incomes', id));
+      if (!incSnap.exists()) return { success: true };
+      const inc = incSnap.data();
+      const batch = writeBatch(db);
+      batch.delete(doc(db, 'incomes', id));
+      if (inc.accountId) {
+        const accSnap = await getDoc(doc(db, 'accounts', inc.accountId));
+        if (accSnap.exists()) {
+          const cur = Number(accSnap.data()?.currentBalance) || 0;
+          batch.update(doc(db, 'accounts', inc.accountId), {
+            currentBalance: Math.max(0, cur - (Number(inc.amount) || 0)),
+            updatedAt: serverTimestamp(),
+          });
+        }
+      }
+      await batch.commit();
       return { success: true };
     } catch (err) {
       handleFirestoreError(err, OperationType.DELETE, `incomes/${id}`);
@@ -1998,6 +2159,59 @@ export const api = {
       return normalizeDoc<Account>({ ...payload, createdAt: new Date().toISOString() });
     } catch (err) {
       handleFirestoreError(err, OperationType.CREATE, `accounts/${id}`);
+    }
+  },
+
+  updateAccount: async (id: string, data: Partial<Account>) => {
+    const uid = auth.currentUser?.uid;
+    if (!uid) throw new Error('Sesi login tidak valid.');
+    try {
+      const snap = await getDoc(doc(db, 'accounts', id));
+      if (!snap.exists()) throw new Error('Rekening tidak ditemukan.');
+
+      const payload = stripUndefined({
+        name: data.name !== undefined ? String(data.name).slice(0, 120) : undefined,
+        type: data.type,
+        accountNumber:
+          data.accountNumber !== undefined ? String(data.accountNumber).slice(0, 60) : undefined,
+        bankName: data.bankName !== undefined ? String(data.bankName).slice(0, 60) : undefined,
+        initialBalance:
+          data.initialBalance !== undefined ? Number(data.initialBalance) || 0 : undefined,
+        currentBalance:
+          data.currentBalance !== undefined ? Number(data.currentBalance) || 0 : undefined,
+        isDefault: data.isDefault !== undefined ? Boolean(data.isDefault) : undefined,
+        active: data.active !== undefined ? Boolean(data.active) : undefined,
+        updatedAt: serverTimestamp(),
+      });
+
+      const batch = writeBatch(db);
+      if (data.isDefault === true) {
+        const allAccs = await listCollection<Account>('accounts');
+        allAccs.forEach((acc) => {
+          if (acc.id !== id && acc.isDefault) {
+            batch.update(doc(db, 'accounts', acc.id), {
+              isDefault: false,
+              updatedAt: serverTimestamp(),
+            });
+          }
+        });
+      }
+      batch.update(doc(db, 'accounts', id), payload);
+      await batch.commit();
+
+      const updatedSnap = await getDoc(doc(db, 'accounts', id));
+      return normalizeDoc<Account>(updatedSnap.data());
+    } catch (err) {
+      handleFirestoreError(err, OperationType.UPDATE, `accounts/${id}`);
+    }
+  },
+
+  deleteAccount: async (id: string) => {
+    try {
+      await deleteDoc(doc(db, 'accounts', id));
+      return { success: true };
+    } catch (err) {
+      handleFirestoreError(err, OperationType.DELETE, `accounts/${id}`);
     }
   },
 
@@ -2055,6 +2269,40 @@ export const api = {
     }
   },
 
+  deleteTransfer: async (id: string) => {
+    try {
+      const trfSnap = await getDoc(doc(db, 'transfers', id));
+      if (!trfSnap.exists()) return { success: true };
+      const trf = trfSnap.data();
+      const amount = Number(trf.amount) || 0;
+      const batch = writeBatch(db);
+      batch.delete(doc(db, 'transfers', id));
+
+      if (trf.fromAccountId) {
+        const fromSnap = await getDoc(doc(db, 'accounts', trf.fromAccountId));
+        if (fromSnap.exists()) {
+          batch.update(doc(db, 'accounts', trf.fromAccountId), {
+            currentBalance: (Number(fromSnap.data()?.currentBalance) || 0) + amount,
+            updatedAt: serverTimestamp(),
+          });
+        }
+      }
+      if (trf.toAccountId) {
+        const toSnap = await getDoc(doc(db, 'accounts', trf.toAccountId));
+        if (toSnap.exists()) {
+          batch.update(doc(db, 'accounts', trf.toAccountId), {
+            currentBalance: Math.max(0, (Number(toSnap.data()?.currentBalance) || 0) - amount),
+            updatedAt: serverTimestamp(),
+          });
+        }
+      }
+      await batch.commit();
+      return { success: true };
+    } catch (err) {
+      handleFirestoreError(err, OperationType.DELETE, `transfers/${id}`);
+    }
+  },
+
   // Shifts
   getShifts: () => listCollection<any>('shifts'),
   openShift: async (data: { cashierId: string; cashierName: string; openingBalance: number }) => {
@@ -2105,6 +2353,108 @@ export const api = {
       return { success: true, shift: { ...target, ...updatePayload } };
     } catch (err) {
       handleFirestoreError(err, OperationType.UPDATE, `shifts/${target.id}`);
+    }
+  },
+  deleteShift: async (id: string) => {
+    try {
+      await deleteDoc(doc(db, 'shifts', id));
+      return { success: true };
+    } catch (err) {
+      handleFirestoreError(err, OperationType.DELETE, `shifts/${id}`);
+    }
+  },
+
+  resetFinanceToZero: async (options: {
+    resetAccountsAndJournals?: boolean;
+    clearInvoicesAndStats?: boolean;
+  }) => {
+    const uid = auth.currentUser?.uid;
+    if (!uid) throw new Error('Sesi login tidak valid.');
+
+    const ops: Array<(batch: ReturnType<typeof writeBatch>) => void> = [];
+
+    if (options.resetAccountsAndJournals !== false) {
+      const [accounts, expenses, incomes, transfers, shifts] = await Promise.all([
+        listCollection<Account>('accounts'),
+        listCollection<Expense>('expenses'),
+        listCollection<Income>('incomes'),
+        listCollection<AccountTransfer>('transfers'),
+        listCollection<any>('shifts'),
+      ]);
+
+      accounts.forEach((acc) => {
+        ops.push((b) =>
+          b.update(doc(db, 'accounts', acc.id), {
+            initialBalance: 0,
+            currentBalance: 0,
+            updatedAt: serverTimestamp(),
+          })
+        );
+      });
+      expenses.forEach((exp) => ops.push((b) => b.delete(doc(db, 'expenses', exp.id))));
+      incomes.forEach((inc) => ops.push((b) => b.delete(doc(db, 'incomes', inc.id))));
+      transfers.forEach((trf) => ops.push((b) => b.delete(doc(db, 'transfers', trf.id))));
+      shifts.forEach((sh) => ops.push((b) => b.delete(doc(db, 'shifts', sh.id))));
+    }
+
+    if (options.clearInvoicesAndStats) {
+      const [invoices, customers, notifications] = await Promise.all([
+        listCollection<Invoice>('invoices'),
+        listCollection<Customer>('customers'),
+        listCollection<NotificationItem>('notifications'),
+      ]);
+
+      for (const inv of invoices) {
+        const blobIds = new Set<string>();
+        (inv.designFiles || []).forEach((df) => {
+          if (df.blobId) blobIds.add(df.blobId);
+          else if (df.url && df.url.startsWith('#blob:')) blobIds.add(df.url.replace('#blob:', ''));
+        });
+        if (inv.trackingCode) {
+          try {
+            const subSnap = await getDocs(
+              collection(db, 'publicTracking', inv.trackingCode, 'submissions')
+            );
+            subSnap.docs.forEach((d) => {
+              const data = d.data();
+              if (data?.blobId) blobIds.add(String(data.blobId));
+              ops.push((b) => b.delete(d.ref));
+            });
+          } catch {
+            // ignore optional submissions
+          }
+          ops.push((b) => b.delete(doc(db, 'publicTracking', inv.trackingCode)));
+        }
+        const lookupKey = buildInvoiceLookupKey(inv.invoiceNumber);
+        if (lookupKey) {
+          ops.push((b) => b.delete(doc(db, 'publicTrackingByInvoice', lookupKey)));
+        }
+        blobIds.forEach((bId) => {
+          if (bId) ops.push((b) => b.delete(doc(db, 'designBlobs', bId)));
+        });
+        ops.push((b) => b.delete(doc(db, 'invoices', inv.id)));
+      }
+
+      customers.forEach((cust) => {
+        ops.push((b) =>
+          b.update(doc(db, 'customers', cust.id), {
+            totalOrders: 0,
+            totalSpent: 0,
+            totalPaid: 0,
+            outstandingBalance: 0,
+            updatedAt: serverTimestamp(),
+          })
+        );
+      });
+
+      notifications.forEach((n) => ops.push((b) => b.delete(doc(db, 'notifications', n.id))));
+    }
+
+    try {
+      await commitBatchOps(ops);
+      return { success: true };
+    } catch (err) {
+      handleFirestoreError(err, OperationType.WRITE, 'finance/reset');
     }
   },
 

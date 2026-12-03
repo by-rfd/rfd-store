@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Customer, StoreProfile } from '../../types';
+import { Customer, StoreProfile, User } from '../../types';
 import { api } from '../../services/api';
 import { formatRupiah, generateWhatsAppLink } from '../../utils/formatters';
 import {
@@ -15,6 +15,7 @@ import {
   Users,
   Wallet,
   AlertCircle,
+  AlertTriangle,
 } from 'lucide-react';
 import {
   BentoCard,
@@ -28,6 +29,7 @@ import {
 interface Props {
   customers: Customer[];
   profile: StoreProfile;
+  currentUser: User;
   onRefresh: () => void;
 }
 
@@ -45,7 +47,7 @@ function getInitials(name: string) {
   return (name || 'PL').slice(0, 2).toUpperCase();
 }
 
-export const CustomersView: React.FC<Props> = ({ customers, profile, onRefresh }) => {
+export const CustomersView: React.FC<Props> = ({ customers, profile, currentUser, onRefresh }) => {
   const [search, setSearch] = useState('');
   const [filterMode, setFilterMode] = useState<'all' | 'repeat' | 'debt'>('all');
   const [showModal, setShowModal] = useState(false);
@@ -62,6 +64,9 @@ export const CustomersView: React.FC<Props> = ({ customers, profile, onRefresh }
 
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<Customer | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const openAddModal = () => {
     setEditingCustomer(null);
@@ -109,13 +114,18 @@ export const CustomersView: React.FC<Props> = ({ customers, profile, onRefresh }
     }
   };
 
-  const handleDelete = async (id: string, name: string) => {
-    if (!window.confirm(`Hapus data pelanggan "${name}"?`)) return;
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    setDeleteError(null);
     try {
-      await api.deleteCustomer(id);
+      await api.deleteCustomer(deleteTarget.id);
+      setDeleteTarget(null);
       onRefresh();
     } catch (err: any) {
-      alert(err.message || 'Gagal menghapus pelanggan.');
+      setDeleteError(err.message || 'Gagal menghapus pelanggan.');
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -425,15 +435,19 @@ export const CustomersView: React.FC<Props> = ({ customers, profile, onRefresh }
                           >
                             <Edit2 className="w-3.5 h-3.5" />
                           </button>
-                          <button
-                            type="button"
-                            onClick={() => handleDelete(c.id, c.name)}
-                            disabled={c.totalOrders > 0}
-                            className="neu-btn p-1.5 text-rose-600 disabled:opacity-30 rounded-full cursor-pointer"
-                            title={c.totalOrders > 0 ? 'Pelanggan dengan pesanan tidak bisa dihapus' : 'Hapus'}
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
+                          {currentUser.role === 'admin' && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setDeleteError(null);
+                                setDeleteTarget(c);
+                              }}
+                              className="neu-btn p-1.5 text-rose-600 hover:bg-rose-50 rounded-full cursor-pointer"
+                              title="Hapus Pelanggan"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
                         </div>
                       </td>
                     </motion.tr>
@@ -547,6 +561,79 @@ export const CustomersView: React.FC<Props> = ({ customers, profile, onRefresh }
                   </button>
                 </div>
               </form>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Delete Customer Confirmation Modal */}
+      <AnimatePresence>
+        {deleteTarget && (
+          <motion.div
+            variants={modalBackdropVariants}
+            initial="hidden"
+            animate="visible"
+            exit="exit"
+            className="fixed inset-0 z-50 bg-slate-900/45 backdrop-blur-sm flex items-center justify-center p-4"
+          >
+            <motion.div
+              variants={modalPanelVariants}
+              className="bento-card rounded-[28px] p-6 max-w-md w-full space-y-4 text-xs text-slate-700"
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-center gap-2.5 text-rose-700">
+                  <div className="w-10 h-10 rounded-2xl bg-rose-100 flex items-center justify-center shrink-0">
+                    <AlertTriangle className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <h3 className="font-display font-extrabold text-base text-slate-900">
+                      Hapus Pelanggan "{deleteTarget.name}"?
+                    </h3>
+                    <p className="text-[11px] text-slate-500 font-mono-numbers">
+                      {deleteTarget.phone} · {deleteTarget.totalOrders} pesanan
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setDeleteTarget(null)}
+                  className="neu-btn p-2 rounded-full text-slate-400 hover:text-slate-700 cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <p className="text-slate-600 leading-relaxed">
+                {deleteTarget.totalOrders > 0
+                  ? `Pelanggan ini tercatat memiliki ${deleteTarget.totalOrders} riwayat pesanan. Menghapusnya akan menghapus data pelanggan dari daftar kontak tanpa menghapus invoice yang masih ada.`
+                  : 'Data kontak pelanggan ini akan dihapus permanen dari database.'}
+              </p>
+
+              {deleteError && (
+                <div className="p-3 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700">
+                  {deleteError}
+                </div>
+              )}
+
+              <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => setDeleteTarget(null)}
+                  disabled={deleting}
+                  className="neu-btn text-slate-700 px-4 py-2 rounded-full font-semibold cursor-pointer"
+                >
+                  Batal
+                </button>
+                <button
+                  type="button"
+                  onClick={handleConfirmDelete}
+                  disabled={deleting}
+                  className="bg-rose-600 hover:bg-rose-700 disabled:opacity-60 text-white font-semibold px-5 py-2 rounded-full flex items-center gap-1.5 cursor-pointer shadow-sm"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>{deleting ? 'Menghapus...' : 'Hapus Pelanggan'}</span>
+                </button>
+              </div>
             </motion.div>
           </motion.div>
         )}

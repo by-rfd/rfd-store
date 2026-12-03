@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
-import { motion } from 'motion/react';
-import { Invoice, StoreProfile } from '../../types';
+import { motion, AnimatePresence } from 'motion/react';
+import { Invoice, StoreProfile, User } from '../../types';
+import { api } from '../../services/api';
 import { formatRupiah, formatDate, getProductionStatusLabel, getPaymentStatusLabel, generateWhatsAppLink } from '../../utils/formatters';
 import {
   Search,
@@ -13,12 +14,24 @@ import {
   FileText,
   Clock,
   Zap,
+  Trash2,
+  AlertTriangle,
+  X,
 } from 'lucide-react';
-import { BentoCard, AnimatedNumber, bentoContainerVariants, bentoItemVariants } from '../ui/MotionPrimitives';
+import {
+  BentoCard,
+  AnimatedNumber,
+  bentoContainerVariants,
+  bentoItemVariants,
+  modalBackdropVariants,
+  modalPanelVariants,
+} from '../ui/MotionPrimitives';
 
 interface Props {
   invoices: Invoice[];
   profile: StoreProfile;
+  currentUser: User;
+  onRefresh: () => void;
   onCreateInvoice: () => void;
   onSelectInvoice: (inv: Invoice) => void;
   onPrintA5: (inv: Invoice) => void;
@@ -42,6 +55,8 @@ function getInitials(name: string) {
 export const InvoicesListView: React.FC<Props> = ({
   invoices,
   profile,
+  currentUser,
+  onRefresh,
   onCreateInvoice,
   onSelectInvoice,
   onPrintA5,
@@ -53,6 +68,26 @@ export const InvoicesListView: React.FC<Props> = ({
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
   const [quickPill, setQuickPill] = useState<'all' | 'unpaid_group' | 'paid' | 'urgent'>('all');
+
+  const [deleteTarget, setDeleteTarget] = useState<Invoice | null>(null);
+  const [adjustBalances, setAdjustBalances] = useState(true);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    setDeleteError(null);
+    try {
+      await api.deleteInvoice(deleteTarget.id, { adjustBalances });
+      setDeleteTarget(null);
+      onRefresh();
+    } catch (err: any) {
+      setDeleteError(err.message || 'Gagal menghapus transaksi invoice.');
+    } finally {
+      setDeleting(false);
+    }
+  };
 
   const activeInvoices = invoices.filter((inv) => !inv.isCanceled);
   const unpaidGroupCount = activeInvoices.filter((inv) => ['unpaid', 'dp', 'partial'].includes(inv.paymentStatus)).length;
@@ -490,6 +525,20 @@ export const InvoicesListView: React.FC<Props> = ({
                           >
                             <MessageCircle className="w-3.5 h-3.5" />
                           </a>
+                          {currentUser.role === 'admin' && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setDeleteError(null);
+                                setAdjustBalances(!inv.isCanceled && (inv.totalPaid || 0) > 0);
+                                setDeleteTarget(inv);
+                              }}
+                              className="neu-btn p-1.5 text-rose-600 hover:bg-rose-50 rounded-full cursor-pointer"
+                              title="Hapus Transaksi Invoice"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
                         </div>
                       </td>
                     </motion.tr>
@@ -500,6 +549,91 @@ export const InvoicesListView: React.FC<Props> = ({
           </table>
         </div>
       </BentoCard>
+
+      {/* Delete Confirmation Modal */}
+      <AnimatePresence>
+        {deleteTarget && (
+          <motion.div
+            variants={modalBackdropVariants}
+            initial="hidden"
+            animate="visible"
+            exit="exit"
+            className="fixed inset-0 z-50 bg-slate-900/45 backdrop-blur-sm flex items-center justify-center p-4"
+          >
+            <motion.div
+              variants={modalPanelVariants}
+              className="bento-card rounded-[28px] p-6 max-w-md w-full space-y-4 text-xs text-slate-700"
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-center gap-2.5 text-rose-700">
+                  <div className="w-10 h-10 rounded-2xl bg-rose-100 flex items-center justify-center shrink-0">
+                    <AlertTriangle className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <h3 className="font-display font-extrabold text-base text-slate-900">
+                      Hapus Invoice {deleteTarget.invoiceNumber}?
+                    </h3>
+                    <p className="text-[11px] text-slate-500">
+                      Pelanggan: {deleteTarget.customerName} · {formatRupiah(deleteTarget.grandTotal)}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setDeleteTarget(null)}
+                  className="neu-btn p-2 rounded-full text-slate-400 hover:text-slate-700 cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <p className="text-slate-600 leading-relaxed">
+                Transaksi ini beserta halaman pelacakan publiknya (<strong className="font-mono-numbers">{deleteTarget.trackingCode}</strong>) akan dihapus permanen dari database.
+              </p>
+
+              {!deleteTarget.isCanceled && (deleteTarget.totalPaid || 0) > 0 && (
+                <label className="flex items-start gap-2.5 p-3 rounded-2xl bg-amber-50/80 border border-amber-200/80 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={adjustBalances}
+                    onChange={(e) => setAdjustBalances(e.target.checked)}
+                    className="mt-0.5 rounded border-amber-400 text-[#5B4DF4] focus:ring-[#5B4DF4]"
+                  />
+                  <span className="text-[11px] text-amber-900 leading-snug">
+                    Sekaligus kurangi saldo rekening sebesar <strong>{formatRupiah(deleteTarget.totalPaid)}</strong> dan perbarui statistik belanja pelanggan.
+                  </span>
+                </label>
+              )}
+
+              {deleteError && (
+                <div className="p-3 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700">
+                  {deleteError}
+                </div>
+              )}
+
+              <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => setDeleteTarget(null)}
+                  disabled={deleting}
+                  className="neu-btn text-slate-700 px-4 py-2 rounded-full font-semibold cursor-pointer"
+                >
+                  Batal
+                </button>
+                <button
+                  type="button"
+                  onClick={handleConfirmDelete}
+                  disabled={deleting}
+                  className="bg-rose-600 hover:bg-rose-700 disabled:opacity-60 text-white font-semibold px-5 py-2 rounded-full flex items-center gap-1.5 cursor-pointer shadow-sm"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>{deleting ? 'Menghapus...' : 'Hapus Permanen'}</span>
+                </button>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </motion.div>
   );
 };

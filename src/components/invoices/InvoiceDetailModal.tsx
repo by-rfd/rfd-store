@@ -29,6 +29,7 @@ import {
   RotateCcw,
   History,
   QrCode,
+  Trash2,
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { modalBackdropVariants, modalPanelVariants } from '../ui/MotionPrimitives';
@@ -40,6 +41,7 @@ interface Props {
   currentUser: User;
   onClose: () => void;
   onRefresh: () => void;
+  onDeleted?: () => void;
   onEditInvoice?: (inv: Invoice) => void;
   onDuplicated?: (dupInv: Invoice) => void;
   onPrintA5: (inv: Invoice) => void;
@@ -53,6 +55,7 @@ export const InvoiceDetailModal: React.FC<Props> = ({
   currentUser,
   onClose,
   onRefresh,
+  onDeleted,
   onEditInvoice,
   onDuplicated,
   onPrintA5,
@@ -81,6 +84,10 @@ export const InvoiceDetailModal: React.FC<Props> = ({
   const [showCancelModal, setShowCancelModal] = useState(false);
   const [cancelReason, setCancelReason] = useState('');
   const [canceling, setCanceling] = useState(false);
+
+  const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const [adjustBalancesOnDelete, setAdjustBalancesOnDelete] = useState(true);
+  const [deletingInvoice, setDeletingInvoice] = useState(false);
 
   const [historyTab, setHistoryTab] = useState<'status' | 'audit'>('status');
   const [message, setMessage] = useState<{ text: string; type: 'success' | 'error' } | null>(null);
@@ -240,6 +247,26 @@ export const InvoiceDetailModal: React.FC<Props> = ({
     }
   };
 
+  const handleDeleteInvoice = async () => {
+    setDeletingInvoice(true);
+    setMessage(null);
+    try {
+      await api.deleteInvoice(invoice.id, { adjustBalances: adjustBalancesOnDelete });
+      setShowDeleteModal(false);
+      if (onDeleted) {
+        onDeleted();
+      } else {
+        onClose();
+        onRefresh();
+      }
+    } catch (err: any) {
+      setMessage({ text: err.message || 'Gagal menghapus invoice.', type: 'error' });
+      setShowDeleteModal(false);
+    } finally {
+      setDeletingInvoice(false);
+    }
+  };
+
   const waMessage = `Halo ${invoice.customerName},\nTerima kasih telah memesan di ${profile.name}.\n\n*No. Transaksi:* ${invoice.invoiceNumber}\n*Kode Lacak Pesanan:* ${invoice.trackingCode}\n*Total Tagihan:* ${formatRupiah(invoice.grandTotal)}\n*Total Terbayar:* ${formatRupiah(invoice.totalPaid)}\n*Sisa Tagihan:* ${formatRupiah(invoice.remainingBalance)}\n*Status Pengerjaan:* ${prodStatus.label}\n\nAnda dapat memantau status pesanan dan mengunggah file desain langsung di portal lacak kami menggunakan kode lacak di atas.\n\nSalam,\n*${profile.name}*`;
 
   return (
@@ -393,11 +420,24 @@ export const InvoiceDetailModal: React.FC<Props> = ({
 
                   <button
                     onClick={() => setShowCancelModal(true)}
-                    className="neu-btn text-rose-600 font-semibold px-3.5 py-2 rounded-xl text-xs cursor-pointer"
+                    className="neu-btn text-amber-700 font-semibold px-3.5 py-2 rounded-xl text-xs cursor-pointer"
                   >
                     Batalkan
                   </button>
                 </>
+              )}
+              {currentUser.role === 'admin' && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAdjustBalancesOnDelete(!invoice.isCanceled && (invoice.totalPaid || 0) > 0);
+                    setShowDeleteModal(true);
+                  }}
+                  className="neu-btn text-rose-600 hover:bg-rose-50 font-semibold px-3.5 py-2 rounded-xl text-xs flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>Hapus Permanen</span>
+                </button>
               )}
             </div>
           </div>
@@ -964,6 +1004,63 @@ export const InvoiceDetailModal: React.FC<Props> = ({
                     className="bg-rose-600 hover:bg-rose-700 text-white font-semibold px-4 py-2 rounded-full text-xs cursor-pointer shadow-sm"
                   >
                     {canceling ? 'Membatalkan...' : 'Konfirmasi Batalkan'}
+                  </button>
+                </div>
+              </motion.div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        {/* Delete Confirmation Dialog */}
+        <AnimatePresence>
+          {showDeleteModal && (
+            <motion.div
+              variants={modalBackdropVariants}
+              initial="hidden"
+              animate="visible"
+              exit="exit"
+              className="fixed inset-0 z-60 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4"
+            >
+              <motion.div
+                variants={modalPanelVariants}
+                className="bento-card rounded-[28px] p-6 max-w-md w-full space-y-4"
+              >
+                <div className="flex items-center gap-2 text-rose-700 font-display font-bold text-base">
+                  <Trash2 className="w-5 h-5" />
+                  <span>Hapus Invoice {invoice.invoiceNumber}?</span>
+                </div>
+                <p className="text-xs text-slate-600 leading-relaxed">
+                  Invoice ini beserta data tracking publik (<strong className="font-mono-numbers">{invoice.trackingCode}</strong>) akan dihapus permanen dari database.
+                </p>
+                {!invoice.isCanceled && (invoice.totalPaid || 0) > 0 && (
+                  <label className="flex items-start gap-2.5 p-3 rounded-2xl bg-amber-50 border border-amber-200 cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={adjustBalancesOnDelete}
+                      onChange={(e) => setAdjustBalancesOnDelete(e.target.checked)}
+                      className="mt-0.5 rounded border-amber-400 text-[#5B4DF4] focus:ring-[#5B4DF4]"
+                    />
+                    <span className="text-[11px] text-amber-900">
+                      Kurangi saldo rekening terkait sebesar <strong>{formatRupiah(invoice.totalPaid)}</strong> dan perbarui statistik belanja pelanggan.
+                    </span>
+                  </label>
+                )}
+                <div className="flex justify-end gap-2 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowDeleteModal(false)}
+                    disabled={deletingInvoice}
+                    className="neu-btn text-slate-700 px-4 py-2 rounded-full text-xs font-semibold cursor-pointer"
+                  >
+                    Batal
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleDeleteInvoice}
+                    disabled={deletingInvoice}
+                    className="bg-rose-600 hover:bg-rose-700 disabled:opacity-60 text-white font-semibold px-4 py-2 rounded-full text-xs cursor-pointer shadow-sm"
+                  >
+                    {deletingInvoice ? 'Menghapus...' : 'Ya, Hapus Permanen'}
                   </button>
                 </div>
               </motion.div>

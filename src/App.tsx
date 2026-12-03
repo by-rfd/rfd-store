@@ -634,6 +634,8 @@ export default function App() {
                   <InvoicesListView
                     invoices={invoices}
                     profile={defaultProfile}
+                    currentUser={currentUser}
+                    onRefresh={loadAllData}
                     onCreateInvoice={() => {
                       setEditingInvoice(null);
                       setShowCreateModal(true);
@@ -657,6 +659,7 @@ export default function App() {
                   <CustomersView
                     customers={customers}
                     profile={defaultProfile}
+                    currentUser={currentUser}
                     onRefresh={loadAllData}
                   />
                 )}
@@ -917,6 +920,10 @@ export default function App() {
             onRefresh={() => {
               loadAllData();
               api.getInvoice(selectedInvoice.id).then((fresh) => setSelectedInvoice(fresh));
+            }}
+            onDeleted={() => {
+              setSelectedInvoice(null);
+              loadAllData();
             }}
             onEditInvoice={(inv) => {
               setSelectedInvoice(null);
