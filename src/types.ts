@@ -3,12 +3,14 @@ export type UserRole = 'admin' | 'cashier';
 export interface User {
   id: string;
   username: string;
+  email?: string;
   password?: string;
   name: string;
   role: UserRole;
   phone?: string;
   avatar?: string;
   active: boolean;
+  isInviteOnly?: boolean;
 }
 
 export interface BankAccountInfo {
@@ -99,6 +101,7 @@ export interface DesignFile {
   originalName: string;
   filename: string;
   url: string;
+  blobId?: string;
   size: number;
   mimeType: string;
   uploadedAt: string;

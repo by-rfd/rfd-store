@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
 import { motion } from 'motion/react';
 import { api } from '../../services/api';
+import { BOOTSTRAPPED_OWNER_EMAIL } from '../../firebase';
 import { StoreProfile, User } from '../../types';
-import { ArrowRight, Search, ShieldCheck, Printer, Layers, Wallet } from 'lucide-react';
+import { ArrowRight, Search, ShieldCheck, Printer, Layers, Wallet, RefreshCw } from 'lucide-react';
 import { bentoContainerVariants, bentoItemVariants } from '../ui/MotionPrimitives';
 
 interface Props {
@@ -12,34 +13,25 @@ interface Props {
 }
 
 export const LoginView: React.FC<Props> = ({ profile, onLoginSuccess, onOpenTracking }) => {
-  const [username, setUsername] = useState('admin');
-  const [password, setPassword] = useState('password');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!username || !password) {
-      setError('Masukkan username dan password.');
-      return;
-    }
-
+  const handleGoogleLogin = async () => {
     setLoading(true);
     setError(null);
 
     try {
-      const res = await api.login({ username, password });
+      const res = await api.loginWithGoogle();
       onLoginSuccess(res.user);
     } catch (err: any) {
-      setError(err.message || 'Login gagal.');
+      if (err?.code === 'auth/popup-closed-by-user') {
+        setError('Jendela login Google ditutup sebelum proses selesai.');
+      } else {
+        setError(err?.message || 'Gagal masuk menggunakan akun Google.');
+      }
     } finally {
       setLoading(false);
     }
-  };
-
-  const handleQuickLogin = (user: string) => {
-    setUsername(user);
-    setPassword('password');
   };
 
   const storeName = profile?.name || 'RFD STORE';
@@ -83,7 +75,7 @@ export const LoginView: React.FC<Props> = ({ profile, onLoginSuccess, onOpenTrac
               Kelola Pesanan, Kasir & Antrean Cetak
             </h1>
             <p className="text-xs text-indigo-100/90 mt-2.5 leading-relaxed">
-              Sistem kasir percetakan modern dengan antrean produksi real-time, cetak faktur A5 & struk thermal, serta portal pelacakan pelanggan.
+              Sistem kasir percetakan modern dengan Cloud Firestore real-time, cetak faktur A5 & struk thermal, serta portal pelacakan pelanggan.
             </p>
 
             {profile?.storePhotoUrl && (
@@ -105,7 +97,7 @@ export const LoginView: React.FC<Props> = ({ profile, onLoginSuccess, onOpenTrac
               </div>
               <div>
                 <div className="font-semibold text-white">Faktur A5 & Struk Thermal</div>
-                <div className="text-[11px] text-indigo-100/80">Siap cetak cepat untuk kasir</div>
+                <div className="text-[11px] text-indigo-100/80">Portrait & Landscape · Siap cetak cepat</div>
               </div>
             </div>
             <div className="flex items-center gap-3">
@@ -141,7 +133,7 @@ export const LoginView: React.FC<Props> = ({ profile, onLoginSuccess, onOpenTrac
                   Masuk ke Workspace
                 </h2>
                 <p className="text-xs text-slate-500 mt-1">
-                  Gunakan akun Owner atau Kasir untuk mengelola operasional {storeName}
+                  Masuk menggunakan akun Google Owner atau Kasir terdaftar untuk mengelola {storeName}
                 </p>
               </div>
               <button
@@ -158,90 +150,84 @@ export const LoginView: React.FC<Props> = ({ profile, onLoginSuccess, onOpenTrac
               <motion.div
                 initial={{ opacity: 0, y: -4 }}
                 animate={{ opacity: 1, y: 0 }}
-                className="mb-4 p-3.5 bg-rose-50 border border-rose-200 rounded-xl text-rose-700 text-xs font-medium"
+                className="mb-5 p-3.5 bg-rose-50 border border-rose-200 rounded-2xl text-rose-700 text-xs font-medium leading-relaxed"
               >
                 {error}
               </motion.div>
             )}
 
-            <form onSubmit={handleSubmit} className="space-y-4 text-xs">
-              <div>
-                <label className="block text-slate-700 mb-1.5 font-semibold">Username</label>
-                <input
-                  type="text"
-                  value={username}
-                  onChange={(e) => setUsername(e.target.value)}
-                  placeholder="Username akun"
-                  className="neu-input w-full rounded-xl px-4 py-3 text-slate-900 focus:outline-none font-medium"
-                />
-              </div>
-
-              <div>
-                <label className="block text-slate-700 mb-1.5 font-semibold">Password</label>
-                <input
-                  type="password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Password"
-                  className="neu-input w-full rounded-xl px-4 py-3 text-slate-900 focus:outline-none font-mono-numbers"
-                />
+            <div className="neu-inset rounded-3xl p-6 space-y-4">
+              <div className="text-xs text-slate-600 leading-relaxed">
+                Autentikasi aman menggunakan <strong className="text-slate-900">Firebase Google Sign-In</strong>. Semua data faktur, stok, dan keuangan tersimpan otomatis di Cloud Firestore.
               </div>
 
               <motion.button
-                type="submit"
+                type="button"
+                onClick={handleGoogleLogin}
                 disabled={loading}
                 whileTap={{ scale: 0.985 }}
-                className="neu-btn-primary w-full disabled:opacity-50 text-white font-semibold py-3 rounded-full flex items-center justify-center gap-2 cursor-pointer mt-2 text-sm"
+                className="neu-btn-primary w-full disabled:opacity-50 text-white font-semibold py-3.5 px-5 rounded-full flex items-center justify-center gap-3 cursor-pointer text-sm shadow-md"
               >
                 {loading ? (
-                  'Memverifikasi...'
+                  <>
+                    <RefreshCw className="w-4 h-4 animate-spin" />
+                    <span>Memverifikasi Akun Google...</span>
+                  </>
                 ) : (
                   <>
-                    <span>Masuk ke Dashboard</span>
+                    <span className="w-6 h-6 rounded-full bg-white flex items-center justify-center shrink-0">
+                      <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" aria-hidden="true">
+                        <path
+                          fill="#4285F4"
+                          d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"
+                        />
+                        <path
+                          fill="#34A853"
+                          d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.37 24 12 24Z"
+                        />
+                        <path
+                          fill="#FBBC05"
+                          d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z"
+                        />
+                        <path
+                          fill="#EA4335"
+                          d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.37 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z"
+                        />
+                      </svg>
+                    </span>
+                    <span>Masuk dengan Google</span>
                     <ArrowRight className="w-4 h-4" />
                   </>
                 )}
               </motion.button>
-            </form>
+            </div>
           </div>
 
-          {/* 2 Roles Quick Switcher */}
+          {/* 2 Roles Access Matrix */}
           <div className="pt-5 border-t border-slate-100">
             <div className="text-[11px] font-semibold text-slate-400 mb-2.5">
-              Akses Cepat Demo · Pilih Peran
+              Pembagian 2 Peran Akses Cloud
             </div>
-            <div className="grid grid-cols-2 gap-3 text-xs">
-              <button
-                type="button"
-                onClick={() => handleQuickLogin('admin')}
-                className={`p-3.5 rounded-xl text-left transition-all cursor-pointer border ${
-                  username === 'admin'
-                    ? 'bg-[#EEF0FF] border-[#5B4DF4]/40 text-slate-900'
-                    : 'bg-[#F8F9FC] border-slate-200 text-slate-700 hover:bg-slate-100'
-                }`}
-              >
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+              <div className="p-3.5 rounded-2xl bg-[#EEF0FF] border border-[#5B4DF4]/30 text-slate-900">
                 <div className="flex items-center justify-between">
                   <span className="font-display font-bold text-slate-900 text-sm">Owner</span>
-                  <ShieldCheck className={`w-4 h-4 ${username === 'admin' ? 'text-[#5B4DF4]' : 'text-slate-400'}`} />
+                  <ShieldCheck className="w-4 h-4 text-[#5B4DF4]" />
                 </div>
-                <div className="text-[11px] text-slate-500 mt-0.5">Muhamad Rifaldi · Akses Penuh</div>
-              </button>
+                <div className="text-[11px] text-slate-600 mt-1 break-all font-mono-numbers">
+                  {BOOTSTRAPPED_OWNER_EMAIL}
+                </div>
+                <div className="text-[10px] text-slate-500 mt-0.5">Akses penuh toko & kelola staf</div>
+              </div>
 
-              <button
-                type="button"
-                onClick={() => handleQuickLogin('kasir')}
-                className={`p-3.5 rounded-xl text-left transition-all cursor-pointer border ${
-                  username === 'kasir'
-                    ? 'bg-[#E7F8F2] border-emerald-500/40 text-slate-900'
-                    : 'bg-[#F8F9FC] border-slate-200 text-slate-700 hover:bg-slate-100'
-                }`}
-              >
+              <div className="p-3.5 rounded-2xl bg-[#E7F8F2] border border-emerald-500/30 text-slate-900">
                 <div className="flex items-center justify-between">
                   <span className="font-display font-bold text-slate-900 text-sm">Kasir POS</span>
-                  <Printer className={`w-4 h-4 ${username === 'kasir' ? 'text-emerald-600' : 'text-slate-400'}`} />
+                  <Printer className="w-4 h-4 text-emerald-600" />
                 </div>
-                <div className="text-[11px] text-slate-500 mt-0.5">Kasir Toko · Invoice & Cetak</div>
-              </button>
+                <div className="text-[11px] text-slate-600 mt-1">Email Google Staf Terdaftar</div>
+                <div className="text-[10px] text-slate-500 mt-0.5">Diundang Owner di Pengaturan → Pengguna</div>
+              </div>
             </div>
           </div>
         </motion.div>

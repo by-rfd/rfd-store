@@ -783,16 +783,32 @@ export const InvoiceDetailModal: React.FC<Props> = ({
                             <div className="text-[10px] text-indigo-700 mt-0.5">Review: {df.reviewNote}</div>
                           )}
                         </div>
-                        <a
-                          href={df.url}
-                          target="_blank"
-                          rel="noreferrer"
-                          download
-                          className="neu-btn p-2 text-indigo-700 rounded-full shrink-0"
-                          title="Unduh File"
-                        >
-                          <Download className="w-3.5 h-3.5" />
-                        </a>
+                        {df.blobId || (df.url && df.url.startsWith('#blob:')) ? (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              api.downloadDesignBlob(
+                                df.blobId || df.url.replace('#blob:', ''),
+                                df.originalName
+                              )
+                            }
+                            className="neu-btn p-2 text-indigo-700 rounded-full shrink-0 cursor-pointer"
+                            title="Unduh File"
+                          >
+                            <Download className="w-3.5 h-3.5" />
+                          </button>
+                        ) : (
+                          <a
+                            href={df.url}
+                            target="_blank"
+                            rel="noreferrer"
+                            download
+                            className="neu-btn p-2 text-indigo-700 rounded-full shrink-0"
+                            title="Unduh File"
+                          >
+                            <Download className="w-3.5 h-3.5" />
+                          </a>
+                        )}
                       </div>
 
                       <div className="flex items-center gap-1.5 pt-1">

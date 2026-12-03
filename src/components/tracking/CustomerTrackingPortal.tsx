@@ -1,5 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
+import { onAuthStateChanged, User as FirebaseUser } from 'firebase/auth';
+import { auth } from '../../firebase';
 import { api } from '../../services/api';
 import { StoreProfile } from '../../types';
 import { formatRupiah, formatDateTime, getProductionStatusLabel, getPaymentStatusLabel, generateWhatsAppLink } from '../../utils/formatters';
@@ -37,9 +39,18 @@ export const CustomerTrackingPortal: React.FC<Props> = ({ initialCode = '', onCl
   const [uploaderName, setUploaderName] = useState('');
   const [uploading, setUploading] = useState(false);
   const [uploadSuccess, setUploadSuccess] = useState<string | null>(null);
+  const [firebaseUser, setFirebaseUser] = useState<FirebaseUser | null>(() => auth.currentUser);
+  const [signingInCustomer, setSigningInCustomer] = useState(false);
 
   useEffect(() => {
     api.getProfile().then((p) => setShopProfile(p)).catch(() => {});
+    const unsub = onAuthStateChanged(auth, (fbUser) => {
+      setFirebaseUser(fbUser);
+      if (fbUser?.displayName && !uploaderName) {
+        setUploaderName(fbUser.displayName);
+      }
+    });
+    return () => unsub();
   }, []);
 
   useEffect(() => {
@@ -78,6 +89,30 @@ export const CustomerTrackingPortal: React.FC<Props> = ({ initialCode = '', onCl
       setOrder(null);
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleCustomerGoogleSignIn = async () => {
+    setSigningInCustomer(true);
+    setError(null);
+    try {
+      const fbUser = await api.signInCustomerWithGoogle();
+      setFirebaseUser(fbUser);
+      if (fbUser.displayName && !uploaderName) {
+        setUploaderName(fbUser.displayName);
+      }
+      if (order?.trackingCode) {
+        const refreshed = await api.getTracking(order.trackingCode);
+        setOrder(refreshed);
+      }
+    } catch (err: any) {
+      if (err?.code === 'auth/popup-closed-by-user') {
+        setError('Login Google dibatalkan.');
+      } else {
+        setError(err?.message || 'Gagal masuk dengan akun Google.');
+      }
+    } finally {
+      setSigningInCustomer(false);
     }
   };
 
@@ -491,80 +526,136 @@ export const CustomerTrackingPortal: React.FC<Props> = ({ initialCode = '', onCl
                 </motion.div>
               )}
 
-              <form onSubmit={handleFileUpload} className="space-y-4 mt-4">
-                <div className="neu-inset rounded-3xl p-6 text-center transition-all hover:ring-2 hover:ring-indigo-400/35">
-                  <input
-                    type="file"
-                    id="designFileInput"
-                    onChange={(e) => setUploadFile(e.target.files ? e.target.files[0] : null)}
-                    className="hidden"
-                  />
-                  <label htmlFor="designFileInput" className="cursor-pointer flex flex-col items-center">
-                    <UploadCloud className="w-9 h-9 text-indigo-600 mb-2" />
-                    {uploadFile ? (
-                      <span className="font-semibold text-indigo-700 text-xs">
-                        {uploadFile.name} ({(uploadFile.size / 1024 / 1024).toFixed(2)} MB)
-                      </span>
+              {!firebaseUser || !firebaseUser.emailVerified ? (
+                <div className="mt-4 neu-inset rounded-3xl p-6 text-center space-y-3">
+                  <div className="font-display font-bold text-slate-900 text-sm">
+                    Verifikasi Akun Google untuk Unggah File
+                  </div>
+                  <p className="text-xs text-slate-600 max-w-md mx-auto leading-relaxed">
+                    Untuk menjaga keamanan file desain pesanan Anda, silakan masuk sebentar menggunakan akun Google sebelum mengirim file ke bagian produksi.
+                  </p>
+                  <motion.button
+                    whileHover={{ scale: 1.01 }}
+                    whileTap={{ scale: 0.98 }}
+                    type="button"
+                    onClick={handleCustomerGoogleSignIn}
+                    disabled={signingInCustomer}
+                    className="neu-btn-primary disabled:opacity-50 text-white font-semibold text-xs px-6 py-2.5 rounded-full inline-flex items-center justify-center gap-2.5 cursor-pointer"
+                  >
+                    {signingInCustomer ? (
+                      <>
+                        <RefreshCw className="w-4 h-4 animate-spin" />
+                        <span>Menghubungkan Google...</span>
+                      </>
                     ) : (
                       <>
-                        <span className="font-semibold text-slate-700 text-xs">
-                          Klik untuk memilih file desain dari perangkat
+                        <span className="w-5 h-5 rounded-full bg-white flex items-center justify-center shrink-0">
+                          <svg className="w-3 h-3" viewBox="0 0 24 24" aria-hidden="true">
+                            <path
+                              fill="#4285F4"
+                              d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"
+                            />
+                            <path
+                              fill="#34A853"
+                              d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.37 24 12 24Z"
+                            />
+                            <path
+                              fill="#FBBC05"
+                              d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z"
+                            />
+                            <path
+                              fill="#EA4335"
+                              d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.37 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z"
+                            />
+                          </svg>
                         </span>
-                        <span className="text-[11px] text-slate-400 mt-1">
-                          File langsung diterima oleh bagian produksi
-                        </span>
+                        <span>Masuk dengan Google untuk Unggah File</span>
                       </>
                     )}
-                  </label>
+                  </motion.button>
                 </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-                  <div>
-                    <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                      Nama Pengirim
-                    </label>
-                    <input
-                      type="text"
-                      value={uploaderName}
-                      onChange={(e) => setUploaderName(e.target.value)}
-                      placeholder="Nama Anda"
-                      className="neu-input w-full rounded-full px-4 py-2.5 text-slate-800 focus:outline-none"
-                    />
+              ) : (
+                <form onSubmit={handleFileUpload} className="space-y-4 mt-4">
+                  <div className="flex items-center justify-between text-[11px] bg-indigo-50/70 text-indigo-800 px-3.5 py-2 rounded-2xl">
+                    <span>
+                      Terverifikasi sebagai <strong>{firebaseUser.email}</strong>
+                    </span>
                   </div>
-                  <div>
-                    <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                      Instruksi Tambahan (Opsional)
-                    </label>
-                    <input
-                      type="text"
-                      value={uploadNotes}
-                      onChange={(e) => setUploadNotes(e.target.value)}
-                      placeholder="Misal: Tambah mata ayam 4 sudut"
-                      className="neu-input w-full rounded-full px-4 py-2.5 text-slate-800 focus:outline-none"
-                    />
-                  </div>
-                </div>
 
-                <motion.button
-                  whileHover={{ scale: 1.01 }}
-                  whileTap={{ scale: 0.98 }}
-                  type="submit"
-                  disabled={uploading || !uploadFile}
-                  className="neu-btn-primary disabled:opacity-50 text-white font-semibold text-xs px-6 py-2.5 rounded-full flex items-center justify-center gap-2 cursor-pointer"
-                >
-                  {uploading ? (
-                    <>
-                      <RefreshCw className="w-4 h-4 animate-spin" />
-                      Mengunggah...
-                    </>
-                  ) : (
-                    <>
-                      <UploadCloud className="w-4 h-4" />
-                      Kirim File Desain
-                    </>
-                  )}
-                </motion.button>
-              </form>
+                  <div className="neu-inset rounded-3xl p-6 text-center transition-all hover:ring-2 hover:ring-indigo-400/35">
+                    <input
+                      type="file"
+                      id="designFileInput"
+                      onChange={(e) => setUploadFile(e.target.files ? e.target.files[0] : null)}
+                      className="hidden"
+                    />
+                    <label htmlFor="designFileInput" className="cursor-pointer flex flex-col items-center">
+                      <UploadCloud className="w-9 h-9 text-indigo-600 mb-2" />
+                      {uploadFile ? (
+                        <span className="font-semibold text-indigo-700 text-xs">
+                          {uploadFile.name} ({(uploadFile.size / 1024 / 1024).toFixed(2)} MB)
+                        </span>
+                      ) : (
+                        <>
+                          <span className="font-semibold text-slate-700 text-xs">
+                            Klik untuk memilih file desain dari perangkat
+                          </span>
+                          <span className="text-[11px] text-slate-400 mt-1">
+                            File langsung diterima oleh bagian produksi
+                          </span>
+                        </>
+                      )}
+                    </label>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                        Nama Pengirim
+                      </label>
+                      <input
+                        type="text"
+                        value={uploaderName}
+                        onChange={(e) => setUploaderName(e.target.value)}
+                        placeholder="Nama Anda"
+                        className="neu-input w-full rounded-full px-4 py-2.5 text-slate-800 focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                        Instruksi Tambahan (Opsional)
+                      </label>
+                      <input
+                        type="text"
+                        value={uploadNotes}
+                        onChange={(e) => setUploadNotes(e.target.value)}
+                        placeholder="Misal: Tambah mata ayam 4 sudut"
+                        className="neu-input w-full rounded-full px-4 py-2.5 text-slate-800 focus:outline-none"
+                      />
+                    </div>
+                  </div>
+
+                  <motion.button
+                    whileHover={{ scale: 1.01 }}
+                    whileTap={{ scale: 0.98 }}
+                    type="submit"
+                    disabled={uploading || !uploadFile}
+                    className="neu-btn-primary disabled:opacity-50 text-white font-semibold text-xs px-6 py-2.5 rounded-full flex items-center justify-center gap-2 cursor-pointer"
+                  >
+                    {uploading ? (
+                      <>
+                        <RefreshCw className="w-4 h-4 animate-spin" />
+                        Mengunggah...
+                      </>
+                    ) : (
+                      <>
+                        <UploadCloud className="w-4 h-4" />
+                        Kirim File Desain
+                      </>
+                    )}
+                  </motion.button>
+                </form>
+              )}
 
               {order.designFiles && order.designFiles.length > 0 && (
                 <div className="mt-6 pt-4 border-t border-slate-200/70">
@@ -601,16 +692,32 @@ export const CustomerTrackingPortal: React.FC<Props> = ({ initialCode = '', onCl
                               <div className="text-[11px] text-slate-600 mt-0.5">Catatan Tim: {df.reviewNote}</div>
                             )}
                           </div>
-                          <a
-                            href={df.url}
-                            target="_blank"
-                            rel="noreferrer"
-                            download
-                            className="neu-btn p-2 text-indigo-600 rounded-full shrink-0"
-                            title="Unduh File"
-                          >
-                            <Download className="w-3.5 h-3.5" />
-                          </a>
+                          {df.blobId || (df.url && df.url.startsWith('#blob:')) ? (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                api.downloadDesignBlob(
+                                  df.blobId || df.url.replace('#blob:', ''),
+                                  df.originalName
+                                )
+                              }
+                              className="neu-btn p-2 text-indigo-600 rounded-full shrink-0 cursor-pointer"
+                              title="Unduh File"
+                            >
+                              <Download className="w-3.5 h-3.5" />
+                            </button>
+                          ) : (
+                            <a
+                              href={df.url}
+                              target="_blank"
+                              rel="noreferrer"
+                              download
+                              className="neu-btn p-2 text-indigo-600 rounded-full shrink-0"
+                              title="Unduh File"
+                            >
+                              <Download className="w-3.5 h-3.5" />
+                            </a>
+                          )}
                         </div>
                       );
                     })}

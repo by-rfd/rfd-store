@@ -1,0 +1,568 @@
+{
+  "entities": {
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Trusted Owner / Admin registry keyed by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "name", "active", "createdAt", "updatedAt"]
+    },
+    "StaffUser": {
+      "title": "StaffUser",
+      "description": "Authenticated shop staff profile (Owner or Kasir) with PII restricted to owner/self.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "username": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "role": { "type": "string", "enum": ["admin", "cashier"] },
+        "phone": { "type": "string", "maxLength": 40 },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "username", "name", "role", "active", "createdAt", "updatedAt"]
+    },
+    "StaffInvite": {
+      "title": "StaffInvite",
+      "description": "Owner-authorized staff email whitelist mapping email to role.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "role": { "type": "string", "enum": ["admin", "cashier"] },
+        "phone": { "type": "string", "maxLength": 40 },
+        "active": { "type": "boolean" },
+        "invitedByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "email", "name", "role", "active", "invitedByUid", "createdAt", "updatedAt"]
+    },
+    "StoreProfile": {
+      "title": "StoreProfile",
+      "description": "Full printing shop configuration, invoice numbering, tax, and print orientation settings.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "tagline": { "type": "string", "maxLength": 160 },
+        "ownerName": { "type": "string", "maxLength": 120 },
+        "operatingHours": { "type": "string", "maxLength": 120 },
+        "instagram": { "type": "string", "maxLength": 100 },
+        "address": { "type": "string", "maxLength": 300 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "whatsapp": { "type": "string", "maxLength": 40 },
+        "email": { "type": "string", "maxLength": 160 },
+        "website": { "type": "string", "maxLength": 160 },
+        "logoUrl": { "type": "string", "maxLength": 350000 },
+        "storePhotoUrl": { "type": "string", "maxLength": 450000 },
+        "qrisUrl": { "type": "string", "maxLength": 350000 },
+        "bankAccounts": { "type": "array" },
+        "invoicePrefix": { "type": "string", "maxLength": 24 },
+        "invoiceNumberFormat": { "type": "string", "maxLength": 64 },
+        "defaultTaxRate": { "type": "number" },
+        "taxEnabled": { "type": "boolean" },
+        "termsA5": { "type": "string", "maxLength": 400 },
+        "footerReceipt": { "type": "string", "maxLength": 300 },
+        "thermalWidth": { "type": "number" },
+        "a5Orientation": { "type": "string", "enum": ["portrait", "landscape"] },
+        "enableStockTracking": { "type": "boolean" },
+        "currencySymbol": { "type": "string", "maxLength": 12 },
+        "cashierAutoPrint": { "type": "boolean" },
+        "staffEmails": { "type": "array" },
+        "updatedByUid": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "invoicePrefix", "invoiceNumberFormat", "thermalWidth", "staffEmails", "updatedByUid", "updatedAt"]
+    },
+    "PublicStoreBranding": {
+      "title": "PublicStoreBranding",
+      "description": "Publicly readable non-PII storefront branding for login screen and tracking portal.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "tagline": { "type": "string", "maxLength": 160 },
+        "operatingHours": { "type": "string", "maxLength": 120 },
+        "instagram": { "type": "string", "maxLength": 100 },
+        "pickupLocation": { "type": "string", "maxLength": 300 },
+        "whatsapp": { "type": "string", "maxLength": 40 },
+        "website": { "type": "string", "maxLength": 160 },
+        "logoUrl": { "type": "string", "maxLength": 350000 },
+        "storePhotoUrl": { "type": "string", "maxLength": 450000 },
+        "qrisUrl": { "type": "string", "maxLength": 350000 },
+        "bankAccounts": { "type": "array" },
+        "termsA5": { "type": "string", "maxLength": 400 },
+        "footerReceipt": { "type": "string", "maxLength": 300 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "updatedAt"]
+    },
+    "Invoice": {
+      "title": "Invoice",
+      "description": "Printing order invoice with line items, payments, design files, status history, and audit trail.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "invoiceNumber": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "trackingCode": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "date": { "type": "string", "maxLength": 40 },
+        "dueDate": { "type": "string", "maxLength": 40 },
+        "estimatedCompletion": { "type": "string", "maxLength": 60 },
+        "customerId": { "type": "string", "maxLength": 128 },
+        "customerName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "customerPhone": { "type": "string", "maxLength": 40 },
+        "customerAddress": { "type": "string", "maxLength": 300 },
+        "recipientName": { "type": "string", "maxLength": 120 },
+        "orderTakerName": { "type": "string", "maxLength": 120 },
+        "customerNotes": { "type": "string", "maxLength": 1000 },
+        "internalNotes": { "type": "string", "maxLength": 1000 },
+        "deliveryType": { "type": "string", "enum": ["pickup", "delivery", "courier"] },
+        "items": { "type": "array" },
+        "subtotal": { "type": "number" },
+        "globalDiscountType": { "type": "string", "enum": ["nominal", "percent"] },
+        "globalDiscountValue": { "type": "number" },
+        "globalDiscountAmount": { "type": "number" },
+        "designFee": { "type": "number" },
+        "finishingFee": { "type": "number" },
+        "shippingFee": { "type": "number" },
+        "taxEnabled": { "type": "boolean" },
+        "taxRate": { "type": "number" },
+        "taxAmount": { "type": "number" },
+        "rounding": { "type": "number" },
+        "grandTotal": { "type": "number" },
+        "payments": { "type": "array" },
+        "totalPaid": { "type": "number" },
+        "remainingBalance": { "type": "number" },
+        "paymentStatus": { "type": "string", "enum": ["unpaid", "dp", "partial", "paid", "canceled"] },
+        "productionStatus": {
+          "type": "string",
+          "enum": ["wait_confirm", "wait_dp", "queued", "in_progress", "finishing", "ready_pickup", "delivering", "completed", "canceled"]
+        },
+        "priority": { "type": "string", "enum": ["normal", "urgent", "low"] },
+        "designFiles": { "type": "array" },
+        "statusHistory": { "type": "array" },
+        "auditLogs": { "type": "array" },
+        "isCanceled": { "type": "boolean" },
+        "cancelReason": { "type": "string", "maxLength": 400 },
+        "authorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "staffEmails": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "invoiceNumber",
+        "trackingCode",
+        "date",
+        "customerName",
+        "items",
+        "grandTotal",
+        "totalPaid",
+        "remainingBalance",
+        "paymentStatus",
+        "productionStatus",
+        "authorUid",
+        "staffEmails",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PublicTrackingOrder": {
+      "title": "PublicTrackingOrder",
+      "description": "Sanitized tracking projection keyed by trackingCode for customer lookup (no PII phone/address).",
+      "type": "object",
+      "properties": {
+        "invoiceId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "invoiceNumber": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "trackingCode": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "date": { "type": "string", "maxLength": 40 },
+        "estimatedCompletion": { "type": "string", "maxLength": 60 },
+        "customerName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "productionStatus": {
+          "type": "string",
+          "enum": ["wait_confirm", "wait_dp", "queued", "in_progress", "finishing", "ready_pickup", "delivering", "completed", "canceled"]
+        },
+        "paymentStatus": { "type": "string", "enum": ["unpaid", "dp", "partial", "paid", "canceled"] },
+        "grandTotal": { "type": "number" },
+        "totalPaid": { "type": "number" },
+        "remainingBalance": { "type": "number" },
+        "items": { "type": "array" },
+        "designFiles": { "type": "array" },
+        "statusHistory": { "type": "array" },
+        "staffUids": { "type": "array" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "invoiceId",
+        "invoiceNumber",
+        "trackingCode",
+        "date",
+        "customerName",
+        "productionStatus",
+        "paymentStatus",
+        "grandTotal",
+        "totalPaid",
+        "remainingBalance",
+        "items",
+        "updatedAt"
+      ]
+    },
+    "TrackingLookup": {
+      "title": "TrackingLookup",
+      "description": "Maps normalized invoiceNumber key to trackingCode.",
+      "type": "object",
+      "properties": {
+        "trackingCode": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["trackingCode", "updatedAt"]
+    },
+    "CustomerDesignSubmission": {
+      "title": "CustomerDesignSubmission",
+      "description": "Design file attachment submitted by an authenticated customer for a tracking order.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "trackingCode": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "originalName": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "url": { "type": "string", "minLength": 1, "maxLength": 1000 },
+        "blobId": { "type": "string", "maxLength": 128 },
+        "size": { "type": "number" },
+        "mimeType": { "type": "string", "maxLength": 120 },
+        "uploaderName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "notes": { "type": "string", "maxLength": 500 },
+        "status": { "type": "string", "enum": ["uploaded", "approved", "revision_needed"] },
+        "reviewNote": { "type": "string", "maxLength": 400 },
+        "staffUids": { "type": "array" },
+        "authorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "trackingCode", "originalName", "url", "size", "mimeType", "uploaderName", "status", "authorUid", "createdAt"]
+    },
+    "DesignFileBlob": {
+      "title": "DesignFileBlob",
+      "description": "Stores small base64 file payloads under Firestore 1MB limit when Storage bucket is unavailable.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "trackingCode": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "originalName": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "mimeType": { "type": "string", "maxLength": 120 },
+        "dataUrl": { "type": "string", "minLength": 1, "maxLength": 900000 },
+        "authorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "trackingCode", "originalName", "mimeType", "dataUrl", "authorUid", "createdAt"]
+    },
+    "Customer": {
+      "title": "Customer",
+      "description": "Customer CRM record with phone/address PII restricted to verified staff.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "email": { "type": "string", "maxLength": 160 },
+        "address": { "type": "string", "maxLength": 300 },
+        "company": { "type": "string", "maxLength": 160 },
+        "notes": { "type": "string", "maxLength": 500 },
+        "totalOrders": { "type": "number" },
+        "totalSpent": { "type": "number" },
+        "totalPaid": { "type": "number" },
+        "outstandingBalance": { "type": "number" },
+        "authorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "staffEmails": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "phone", "totalOrders", "totalSpent", "totalPaid", "outstandingBalance", "authorUid", "staffEmails", "createdAt", "updatedAt"]
+    },
+    "CatalogItem": {
+      "title": "CatalogItem",
+      "description": "Printing product or service catalog entry.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "code": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "category": { "type": "string", "maxLength": 80 },
+        "unit": { "type": "string", "maxLength": 40 },
+        "defaultPrice": { "type": "number" },
+        "costPrice": { "type": "number" },
+        "defaultDescription": { "type": "string", "maxLength": 400 },
+        "isFavorite": { "type": "boolean" },
+        "active": { "type": "boolean" },
+        "authorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "staffEmails": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "code", "name", "category", "unit", "defaultPrice", "isFavorite", "active", "authorUid", "staffEmails", "createdAt", "updatedAt"]
+    },
+    "RawMaterial": {
+      "title": "RawMaterial",
+      "description": "Printing raw material / paper / ink inventory record.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "code": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "category": { "type": "string", "maxLength": 80 },
+        "unit": { "type": "string", "maxLength": 40 },
+        "currentStock": { "type": "number" },
+        "minStock": { "type": "number" },
+        "costPerUnit": { "type": "number" },
+        "supplier": { "type": "string", "maxLength": 160 },
+        "lastRestockDate": { "type": "string", "maxLength": 40 },
+        "authorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "staffEmails": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "code", "name", "category", "unit", "currentStock", "minStock", "costPerUnit", "authorUid", "staffEmails", "createdAt", "updatedAt"]
+    },
+    "StockMovement": {
+      "title": "StockMovement",
+      "description": "Material stock movement log.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "materialId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "materialName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "type": { "type": "string", "enum": ["in", "out", "adjust"] },
+        "quantity": { "type": "number" },
+        "note": { "type": "string", "maxLength": 300 },
+        "referenceInvoice": { "type": "string", "maxLength": 80 },
+        "date": { "type": "string", "maxLength": 40 },
+        "operatorName": { "type": "string", "maxLength": 120 },
+        "authorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "staffEmails": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "materialId", "materialName", "type", "quantity", "date", "operatorName", "authorUid", "staffEmails", "createdAt"]
+    },
+    "Expense": {
+      "title": "Expense",
+      "description": "Operational expense ledger entry.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "code": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "date": { "type": "string", "maxLength": 40 },
+        "category": { "type": "string", "maxLength": 80 },
+        "amount": { "type": "number" },
+        "paymentMethod": { "type": "string", "enum": ["cash", "transfer", "qris", "edc", "other"] },
+        "accountId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "accountName": { "type": "string", "maxLength": 120 },
+        "recipient": { "type": "string", "maxLength": 160 },
+        "description": { "type": "string", "maxLength": 400 },
+        "cashierId": { "type": "string", "maxLength": 128 },
+        "cashierName": { "type": "string", "maxLength": 120 },
+        "referenceNo": { "type": "string", "maxLength": 100 },
+        "authorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "staffEmails": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "code", "date", "category", "amount", "paymentMethod", "accountId", "accountName", "cashierName", "authorUid", "staffEmails", "createdAt"]
+    },
+    "Income": {
+      "title": "Income",
+      "description": "Non-invoice / manual income ledger entry.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "code": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "date": { "type": "string", "maxLength": 40 },
+        "category": { "type": "string", "maxLength": 80 },
+        "amount": { "type": "number" },
+        "paymentMethod": { "type": "string", "enum": ["cash", "transfer", "qris", "edc", "other"] },
+        "accountId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "accountName": { "type": "string", "maxLength": 120 },
+        "payerName": { "type": "string", "maxLength": 160 },
+        "description": { "type": "string", "maxLength": 400 },
+        "cashierId": { "type": "string", "maxLength": 128 },
+        "cashierName": { "type": "string", "maxLength": 120 },
+        "referenceNo": { "type": "string", "maxLength": 100 },
+        "authorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "staffEmails": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "code", "date", "category", "amount", "paymentMethod", "accountId", "accountName", "cashierName", "authorUid", "staffEmails", "createdAt"]
+    },
+    "Account": {
+      "title": "Account",
+      "description": "Cash register, bank account, or QRIS settlement account.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "code": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "type": { "type": "string", "enum": ["cash", "bank", "qris", "other"] },
+        "accountNumber": { "type": "string", "maxLength": 60 },
+        "bankName": { "type": "string", "maxLength": 60 },
+        "initialBalance": { "type": "number" },
+        "currentBalance": { "type": "number" },
+        "isDefault": { "type": "boolean" },
+        "active": { "type": "boolean" },
+        "authorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "staffEmails": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "code", "name", "type", "initialBalance", "currentBalance", "isDefault", "active", "authorUid", "staffEmails", "createdAt", "updatedAt"]
+    },
+    "AccountTransfer": {
+      "title": "AccountTransfer",
+      "description": "Internal transfer between cash/bank/QRIS accounts.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "date": { "type": "string", "maxLength": 40 },
+        "fromAccountId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fromAccountName": { "type": "string", "maxLength": 120 },
+        "toAccountId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "toAccountName": { "type": "string", "maxLength": 120 },
+        "amount": { "type": "number" },
+        "note": { "type": "string", "maxLength": 300 },
+        "cashierName": { "type": "string", "maxLength": 120 },
+        "authorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "staffEmails": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "date", "fromAccountId", "fromAccountName", "toAccountId", "toAccountName", "amount", "cashierName", "authorUid", "staffEmails", "createdAt"]
+    },
+    "CashShift": {
+      "title": "CashShift",
+      "description": "Cashier drawer opening and closing shift record.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "cashierId": { "type": "string", "maxLength": 128 },
+        "cashierName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "openedAt": { "type": "string", "maxLength": 40 },
+        "closedAt": { "type": "string", "maxLength": 40 },
+        "openingBalance": { "type": "number" },
+        "systemCashAmount": { "type": "number" },
+        "physicalCashAmount": { "type": "number" },
+        "variance": { "type": "number" },
+        "notes": { "type": "string", "maxLength": 400 },
+        "status": { "type": "string", "enum": ["open", "closed"] },
+        "authorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "staffEmails": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "cashierId", "cashierName", "openedAt", "openingBalance", "systemCashAmount", "status", "authorUid", "staffEmails", "createdAt", "updatedAt"]
+    },
+    "NotificationItem": {
+      "title": "NotificationItem",
+      "description": "Real-time order, payment, design upload, and low-stock alert for staff.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "message": { "type": "string", "minLength": 1, "maxLength": 400 },
+        "type": { "type": "string", "enum": ["order", "payment", "production", "upload", "stock"] },
+        "invoiceId": { "type": "string", "maxLength": 128 },
+        "trackingCode": { "type": "string", "maxLength": 64 },
+        "read": { "type": "boolean" },
+        "authorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "staffEmails": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "title", "message", "type", "read", "authorUid", "staffEmails", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Trusted Owner / Admin accounts."
+    },
+    "/staffUsers/{uid}": {
+      "schema": { "$ref": "#/entities/StaffUser" },
+      "description": "Verified staff accounts (Owner and Kasir)."
+    },
+    "/staffInvites/{inviteId}": {
+      "schema": { "$ref": "#/entities/StaffInvite" },
+      "description": "Owner-managed staff email role whitelist."
+    },
+    "/storeConfig/{docId}": {
+      "schema": { "$ref": "#/entities/StoreProfile" },
+      "description": "Private shop profile and print/tax configuration."
+    },
+    "/publicStore/{docId}": {
+      "schema": { "$ref": "#/entities/PublicStoreBranding" },
+      "description": "Non-PII public storefront branding for login and customer portal."
+    },
+    "/invoices/{invoiceId}": {
+      "schema": { "$ref": "#/entities/Invoice" },
+      "description": "Printing orders and invoices."
+    },
+    "/publicTracking/{trackingCode}": {
+      "schema": { "$ref": "#/entities/PublicTrackingOrder" },
+      "description": "Sanitized customer tracking cards keyed by trackingCode."
+    },
+    "/publicTrackingByInvoice/{invoiceKey}": {
+      "schema": { "$ref": "#/entities/TrackingLookup" },
+      "description": "Invoice number to trackingCode lookup."
+    },
+    "/publicTracking/{trackingCode}/submissions/{submissionId}": {
+      "schema": { "$ref": "#/entities/CustomerDesignSubmission" },
+      "description": "Authenticated customer design file uploads linked to an existing tracking order."
+    },
+    "/designBlobs/{blobId}": {
+      "schema": { "$ref": "#/entities/DesignFileBlob" },
+      "description": "Small base64 design file payloads for reliable downloads."
+    },
+    "/customers/{customerId}": {
+      "schema": { "$ref": "#/entities/Customer" },
+      "description": "Customer CRM records."
+    },
+    "/catalog/{itemId}": {
+      "schema": { "$ref": "#/entities/CatalogItem" },
+      "description": "Printing service and product catalog."
+    },
+    "/materials/{materialId}": {
+      "schema": { "$ref": "#/entities/RawMaterial" },
+      "description": "Raw material inventory."
+    },
+    "/stockMovements/{movementId}": {
+      "schema": { "$ref": "#/entities/StockMovement" },
+      "description": "Stock movement audit log."
+    },
+    "/expenses/{expenseId}": {
+      "schema": { "$ref": "#/entities/Expense" },
+      "description": "Operational expense records."
+    },
+    "/incomes/{incomeId}": {
+      "schema": { "$ref": "#/entities/Income" },
+      "description": "Manual non-invoice income records."
+    },
+    "/accounts/{accountId}": {
+      "schema": { "$ref": "#/entities/Account" },
+      "description": "Cash, bank, and QRIS accounts."
+    },
+    "/transfers/{transferId}": {
+      "schema": { "$ref": "#/entities/AccountTransfer" },
+      "description": "Internal account balance transfers."
+    },
+    "/shifts/{shiftId}": {
+      "schema": { "$ref": "#/entities/CashShift" },
+      "description": "Cashier shift open/close records."
+    },
+    "/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/NotificationItem" },
+      "description": "Staff notifications for orders, payments, uploads, and stock alerts."
+    }
+  }
+}

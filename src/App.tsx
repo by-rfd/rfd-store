@@ -53,18 +53,9 @@ import {
 } from 'lucide-react';
 
 export default function App() {
-  // Auth state
-  const [currentUser, setCurrentUser] = useState<User | null>(() => {
-    const saved = localStorage.getItem('rfd_user');
-    if (saved) {
-      try {
-        return JSON.parse(saved);
-      } catch {
-        return null;
-      }
-    }
-    return null;
-  });
+  // Auth state managed by Firebase Auth
+  const [authReady, setAuthReady] = useState(false);
+  const [currentUser, setCurrentUser] = useState<User | null>(null);
 
   // Active view tab & navigation state
   const [activeMenu, setActiveMenu] = useState<string>('dashboard');
@@ -112,13 +103,23 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
-  // Initial load
+  // Subscribe to Firebase Auth session & load public store profile
   useEffect(() => {
     loadStoreProfile();
-    if (currentUser) {
+    const unsubscribe = api.subscribeAuth(({ ready, user }) => {
+      setCurrentUser(user);
+      setAuthReady(ready);
+    });
+    return () => unsubscribe();
+  }, []);
+
+  // Load workspace data only once staff user is verified and ready
+  useEffect(() => {
+    if (authReady && currentUser) {
+      loadStoreProfile();
       loadAllData();
     }
-  }, [currentUser]);
+  }, [authReady, currentUser]);
 
   const loadStoreProfile = async () => {
     try {
@@ -181,12 +182,29 @@ export default function App() {
 
   const handleLogin = (user: User) => {
     setCurrentUser(user);
-    localStorage.setItem('rfd_user', JSON.stringify(user));
+    setAuthReady(true);
   };
 
-  const handleLogout = () => {
-    setCurrentUser(null);
-    localStorage.removeItem('rfd_user');
+  const handleLogout = async () => {
+    try {
+      await api.logout();
+    } finally {
+      setCurrentUser(null);
+      setInvoices([]);
+      setCustomers([]);
+      setCatalog([]);
+      setMaterials([]);
+      setStockMovements([]);
+      setExpenses([]);
+      setIncomes([]);
+      setAccounts([]);
+      setTransfers([]);
+      setShifts([]);
+      setUsersList([]);
+      setNotifications([]);
+      setStats(null);
+      setSelectedInvoice(null);
+    }
   };
 
   const handleTopSearch = (e: React.FormEvent) => {
@@ -263,6 +281,22 @@ export default function App() {
         initialCode={trackingCodeToOpen}
         onClose={() => setTrackingPortalOpen(false)}
       />
+    );
+  }
+
+  if (!authReady) {
+    return (
+      <div className="min-h-screen flex flex-col items-center justify-center p-6">
+        <div className="bento-card rounded-[28px] px-8 py-7 flex flex-col items-center gap-3 text-center max-w-xs w-full">
+          <div className="w-11 h-11 rounded-2xl bg-[#5B4DF4] text-white font-display font-black text-xl flex items-center justify-center shadow-sm shadow-indigo-500/30 animate-pulse">
+            R.
+          </div>
+          <div className="font-display font-bold text-slate-900 text-base">
+            Memeriksa Sesi Firebase...
+          </div>
+          <p className="text-xs text-slate-500">Menghubungkan ke Cloud Firestore & Auth</p>
+        </div>
+      </div>
     );
   }
 
