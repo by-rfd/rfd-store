@@ -1,0 +1,304 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --outer-canvas: #ECEFFD;
+    --shell-bg: #FFFFFF;
+    --workspace-bg: #F8F9FC;
+    --brand-violet: #5B4DF4;
+    --brand-violet-hover: #4A3CE0;
+    --brand-obsidian: #11121A;
+  }
+
+  body {
+    font-family: 'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    background-color: var(--outer-canvas);
+    background-image:
+      radial-gradient(at 10% 8%, rgba(91, 77, 244, 0.12) 0px, transparent 45%),
+      radial-gradient(at 92% 90%, rgba(129, 140, 248, 0.14) 0px, transparent 50%);
+    background-attachment: fixed;
+    color: #0F172A;
+  }
+
+  /* Distinct expressive display font for important headings & hero figures */
+  h1, h2, .font-display {
+    font-family: 'Bricolage Grotesque', 'Plus Jakarta Sans', sans-serif;
+    letter-spacing: -0.02em;
+  }
+
+  .font-mono-numbers {
+    font-family: 'Plus Jakarta Sans', sans-serif;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .font-code {
+    font-family: 'JetBrains Mono', monospace;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* Main Rounded SaaS Shell Frame */
+.app-shell {
+  background: #FFFFFF;
+  box-shadow:
+    0 24px 70px -18px rgba(71, 63, 184, 0.14),
+    0 4px 20px -4px rgba(15, 23, 42, 0.04);
+}
+
+/* Signature Electric-Violet Floating Pill Vertical Dock */
+.violet-dock-rail {
+  background: linear-gradient(175deg, #6759F8 0%, #5B4DF4 52%, #4838DF 100%);
+  box-shadow:
+    0 16px 36px -10px rgba(91, 77, 244, 0.45),
+    0 4px 12px -2px rgba(71, 63, 184, 0.25),
+    inset 0 1px 0 rgba(255, 255, 255, 0.3);
+}
+
+/* Crisp Single-Elevation Clean SaaS Cards */
+.bento-card {
+  background: #FFFFFF;
+  border: 1px solid rgba(226, 232, 240, 0.85);
+  box-shadow: 0 2px 12px -2px rgba(15, 23, 42, 0.035);
+  transition: transform 180ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 180ms cubic-bezier(0.16, 1, 0.3, 1), border-color 180ms ease;
+}
+
+.bento-card-interactive:hover {
+  transform: translateY(-2px);
+  border-color: rgba(199, 210, 254, 0.95);
+  box-shadow: 0 12px 28px -8px rgba(91, 77, 244, 0.12), 0 4px 10px -2px rgba(15, 23, 42, 0.04);
+}
+
+.bento-hero-gradient {
+  background: linear-gradient(135deg, #FFFFFF 0%, #F5F6FF 60%, #EEF2FF 100%);
+  border: 1px solid rgba(224, 231, 255, 0.9);
+  box-shadow: 0 4px 18px -4px rgba(91, 77, 244, 0.08);
+}
+
+.bento-card-flat {
+  background: #F8F9FC;
+  border: 1px solid rgba(226, 232, 240, 0.8);
+}
+
+/* Floating Pill Dock (Mobile Bottom Navbar & Floating Popovers) */
+.floating-pill-dock {
+  background: rgba(255, 255, 255, 0.95);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid rgba(226, 232, 240, 0.92);
+  box-shadow:
+    0 16px 38px -8px rgba(15, 23, 42, 0.18),
+    0 4px 14px -2px rgba(91, 77, 244, 0.08);
+}
+
+/* Clean SaaS Buttons & Surfaces */
+.neu-surface {
+  background: #FFFFFF;
+  border: 1px solid rgba(226, 232, 240, 0.9);
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.04);
+}
+
+.neu-btn {
+  background: #FFFFFF;
+  border: 1px solid #E2E8F0;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+  transition: transform 150ms cubic-bezier(0.16, 1, 0.3, 1), background-color 150ms ease, border-color 150ms ease, box-shadow 150ms ease;
+}
+
+.neu-btn:hover {
+  background: #F8FAFC;
+  border-color: #CBD5E1;
+  box-shadow: 0 3px 8px rgba(15, 23, 42, 0.06);
+}
+
+.neu-btn:active {
+  transform: scale(0.97);
+}
+
+/* Primary Electric-Violet Button */
+.neu-btn-primary {
+  background: linear-gradient(135deg, #6557F6 0%, #5B4DF4 100%);
+  border: 1px solid rgba(91, 77, 244, 0.85);
+  box-shadow: 0 4px 14px -2px rgba(91, 77, 244, 0.38);
+  transition: transform 150ms cubic-bezier(0.16, 1, 0.3, 1), filter 150ms ease, box-shadow 150ms ease;
+}
+
+.neu-btn-primary:hover {
+  filter: brightness(1.06);
+  box-shadow: 0 6px 18px -2px rgba(91, 77, 244, 0.45);
+}
+
+.neu-btn-primary:active {
+  transform: scale(0.97);
+}
+
+/* High-Contrast Obsidian CTA (Matches "Add new board" in reference) */
+.btn-obsidian {
+  background: #11121A;
+  color: #FFFFFF;
+  border: 1px solid #1E2030;
+  box-shadow: 0 4px 12px rgba(17, 18, 26, 0.22);
+  transition: transform 150ms cubic-bezier(0.16, 1, 0.3, 1), background-color 150ms ease;
+}
+
+.btn-obsidian:hover {
+  background: #1F2130;
+}
+
+.btn-obsidian:active {
+  transform: scale(0.97);
+}
+
+.neu-btn-emerald {
+  background: linear-gradient(135deg, #10B981 0%, #059669 100%);
+  border: 1px solid rgba(5, 150, 105, 0.8);
+  box-shadow: 0 4px 12px -2px rgba(16, 185, 129, 0.32);
+  transition: transform 150ms cubic-bezier(0.16, 1, 0.3, 1), filter 150ms ease;
+}
+
+.neu-btn-emerald:hover {
+  filter: brightness(1.05);
+}
+
+/* Clean Inset Well & Inputs */
+.neu-inset {
+  background: #F4F5F9;
+  border: 1px solid rgba(226, 232, 240, 0.75);
+}
+
+.neu-input {
+  background: #F8FAFC;
+  border: 1px solid #E2E8F0;
+  transition: background-color 150ms ease, box-shadow 150ms ease, border-color 150ms ease;
+}
+
+.neu-input:focus {
+  background: #FFFFFF;
+  border-color: #5B4DF4;
+  box-shadow: 0 0 0 3px rgba(91, 77, 244, 0.14);
+}
+
+.neu-icon-well {
+  background: #F1F0FF;
+  border: 1px solid #E4E2FF;
+}
+
+/* Clean Minimalist Scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: #F1F5F9;
+}
+::-webkit-scrollbar-thumb {
+  background: #CBD5E1;
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #94A3B8;
+}
+
+/* Respect reduced motion preferences */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Print Styles (Always pure white & crisp black) */
+@media print {
+  .no-print,
+  nav,
+  aside,
+  header,
+  .sidebar,
+  .topbar,
+  .toast-container,
+  button:not(.print-keep),
+  .modal-backdrop {
+    display: none !important;
+  }
+
+  body {
+    background: #ffffff !important;
+    background-image: none !important;
+    color: #000000 !important;
+    font-size: 10pt;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  #root {
+    margin: 0 !important;
+    padding: 0 !important;
+    background: transparent !important;
+  }
+
+  .print-area {
+    display: block !important;
+    width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    box-shadow: none !important;
+    font-family: 'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif !important;
+  }
+
+  .print-a5 {
+    width: 140mm !important;
+    min-height: 200mm !important;
+    margin: 0 auto !important;
+    padding: 6mm !important;
+    font-family: 'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif !important;
+    font-size: 8.5pt !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+    page-break-after: always;
+  }
+
+  .print-a5.print-a5-landscape {
+    width: 200mm !important;
+    min-height: 136mm !important;
+    padding: 5mm 7mm !important;
+  }
+
+  .print-thermal-58 {
+    width: 48mm !important;
+    max-width: 48mm !important;
+    margin: 0 auto !important;
+    padding: 2mm 1mm !important;
+    font-family: 'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif !important;
+    font-variant-numeric: tabular-nums !important;
+    font-size: 7.5pt !important;
+    line-height: 1.3 !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+    page-break-after: avoid;
+  }
+}
+
+/* Screen display for print modal preview */
+.preview-a5-container {
+  width: 148mm;
+  min-height: 210mm;
+  background: white;
+  color: #1e293b;
+  font-family: 'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  box-shadow: 0 20px 45px -10px rgba(15, 23, 42, 0.25);
+}
+
+.preview-a5-container.preview-a5-landscape {
+  width: 210mm;
+  min-height: 148mm;
+}
+
+.preview-thermal-container {
+  width: 58mm;
+  min-height: 120mm;
+  background: white;
+  color: #111827;
+  font-family: 'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  font-variant-numeric: tabular-nums;
+  box-shadow: 0 20px 45px -10px rgba(15, 23, 42, 0.25);
+}

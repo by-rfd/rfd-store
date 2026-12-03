@@ -1,0 +1,6 @@
+{
+  "name": "RFD GRAFIKA — Printing Management System",
+  "description": "Aplikasi manajemen percetakan modern dan lengkap: POS kasir, invoice A5 & struk thermal 58mm, unggah file desain pelanggan, tracking pesanan real-time, laporan keuangan, kas & bank, stok bahan, dan multi-role.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

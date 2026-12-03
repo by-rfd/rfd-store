@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>RFD GRAFIKA — Printing Management System</title>
+    <meta name="description" content="Aplikasi manajemen percetakan modern dan lengkap: POS kasir, invoice A5 & struk thermal 58mm, unggah file desain pelanggan, tracking pesanan real-time, laporan keuangan, kas & bank, stok bahan, dan multi-role." />
+    <meta property="og:title" content="RFD GRAFIKA — Printing Management System" />
+    <meta property="og:description" content="Aplikasi manajemen percetakan modern dan lengkap: POS kasir, invoice A5 & struk thermal 58mm, unggah file desain pelanggan, tracking pesanan real-time, laporan keuangan, kas & bank, stok bahan, dan multi-role." />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet">
+    <script>
+      (function () {
+        try {
+          var ownDesc = Object.getOwnPropertyDescriptor(window, 'fetch');
+          var protoDesc = typeof Window !== 'undefined' && Window.prototype
+            ? Object.getOwnPropertyDescriptor(Window.prototype, 'fetch')
+            : null;
+          var isGetterOnly = ownDesc
+            ? (typeof ownDesc.get === 'function' && !ownDesc.set && ownDesc.configurable)
+            : (protoDesc && typeof protoDesc.get === 'function' && !protoDesc.set);
+
+          if (isGetterOnly && (!ownDesc || ownDesc.configurable)) {
+            var currentFetch = window.fetch;
+            Object.defineProperty(window, 'fetch', {
+              configurable: true,
+              enumerable: true,
+              get: function () {
+                return currentFetch;
+              },
+              set: function (nextFetch) {
+                if (typeof nextFetch === 'function') {
+                  currentFetch = nextFetch;
+                }
+              }
+            });
+          }
+        } catch (_) {}
+
+        window.addEventListener(
+          'error',
+          function (event) {
+            var msg = event && typeof event.message === 'string' ? event.message : '';
+            var src = event && typeof event.filename === 'string' ? event.filename : '';
+            if (src.indexOf('chrome-extension://') === 0 && msg.indexOf('Cannot set property fetch') !== -1) {
+              event.preventDefault();
+              event.stopImmediatePropagation();
+            }
+          },
+          true
+        );
+      })();
+    </script>
+  </head>
+  <body class="bg-[#EDF2F8] text-slate-800 antialiased font-sans selection:bg-indigo-500/15 selection:text-indigo-700">
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
