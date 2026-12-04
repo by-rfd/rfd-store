@@ -293,6 +293,11 @@
   min-height: 148mm;
 }
 
+.preview-a5-container *,
+.print-a5 * {
+  font-family: 'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif !important;
+}
+
 .preview-thermal-container {
   width: 58mm;
   min-height: 120mm;
