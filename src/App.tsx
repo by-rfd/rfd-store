@@ -16,6 +16,7 @@ import {
   NotificationItem,
 } from './types';
 import { api } from './services/api';
+import { detectStandaloneTrackingMode } from './utils/documentFlow';
 import { BENTO_EASE, modalPanelVariants, modalBackdropVariants } from './components/ui/MotionPrimitives';
 
 // Components
@@ -53,6 +54,12 @@ import {
 } from 'lucide-react';
 
 export default function App() {
+  // Standalone public tracking portal mode (for separate domain/subdomain/path)
+  const [standaloneTracking, setStandaloneTracking] = useState<{
+    isTracking: boolean;
+    initialCode: string;
+  }>(() => detectStandaloneTrackingMode());
+
   // Auth state managed by Firebase Auth
   const [authReady, setAuthReady] = useState(false);
   const [currentUser, setCurrentUser] = useState<User | null>(null);
@@ -125,6 +132,10 @@ export default function App() {
     try {
       const data = await api.getProfile();
       setProfile(data);
+      const detected = detectStandaloneTrackingMode(data?.trackingPortalUrl);
+      if (detected.isTracking) {
+        setStandaloneTracking(detected);
+      }
     } catch (err) {
       console.error('Failed to load profile:', err);
     }
@@ -274,6 +285,15 @@ export default function App() {
     currencySymbol: 'Rp',
     cashierAutoPrint: false,
   };
+
+  if (standaloneTracking.isTracking) {
+    return (
+      <CustomerTrackingPortal
+        initialCode={standaloneTracking.initialCode}
+        standalone
+      />
+    );
+  }
 
   if (trackingPortalOpen) {
     return (

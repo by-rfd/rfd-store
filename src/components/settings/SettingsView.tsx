@@ -19,7 +19,11 @@ import {
   Edit2,
   ShieldCheck,
   Image as ImageIcon,
+  Globe,
+  Copy,
+  ExternalLink,
 } from 'lucide-react';
+import { getTrackingPortalUrl } from '../../utils/documentFlow';
 import confetti from 'canvas-confetti';
 import {
   BentoCard,
@@ -57,6 +61,7 @@ export const SettingsView: React.FC<Props> = ({
 
   const [savingProfile, setSavingProfile] = useState(false);
   const [profileSuccess, setProfileSuccess] = useState(false);
+  const [copiedTrackingDomain, setCopiedTrackingDomain] = useState(false);
   const [uploadingField, setUploadingField] = useState<string | null>(null);
 
   const [showUserModal, setShowUserModal] = useState(false);
@@ -571,6 +576,55 @@ export const SettingsView: React.FC<Props> = ({
                   onChange={(e) => setFormData({ ...formData, address: e.target.value })}
                   className="neu-input w-full rounded-2xl p-3.5 text-slate-900 focus:outline-none"
                 />
+              </div>
+
+              {/* Link / Domain Portal Lacak */}
+              <div className="neu-inset rounded-2xl p-4 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 font-bold text-slate-900">
+                    <Globe className="w-4 h-4 text-[#5B4DF4]" />
+                    <span>Link Portal Lacak Pelanggan (Cukup Pakai ?lacak)</span>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const url = getTrackingPortalUrl('', formData);
+                        navigator.clipboard.writeText(url).then(() => {
+                          setCopiedTrackingDomain(true);
+                          setTimeout(() => setCopiedTrackingDomain(false), 2000);
+                        });
+                      }}
+                      className="neu-btn px-3 py-1.5 rounded-xl text-[11px] font-semibold text-slate-700 flex items-center gap-1 cursor-pointer"
+                    >
+                      {copiedTrackingDomain ? (
+                        <Check className="w-3.5 h-3.5 text-emerald-600" />
+                      ) : (
+                        <Copy className="w-3.5 h-3.5" />
+                      )}
+                      <span>{copiedTrackingDomain ? 'Tersalin' : 'Salin Link'}</span>
+                    </button>
+                    <a
+                      href={getTrackingPortalUrl('', formData)}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="neu-btn px-3 py-1.5 rounded-xl text-[11px] font-semibold text-[#5B4DF4] flex items-center gap-1"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5" />
+                      <span>Buka</span>
+                    </a>
+                  </div>
+                </div>
+                <input
+                  type="url"
+                  value={formData.trackingPortalUrl || ''}
+                  onChange={(e) => setFormData({ ...formData, trackingPortalUrl: e.target.value })}
+                  placeholder="Kosongkan untuk pakai /?lacak otomatis (atau isi domain khusus)"
+                  className="bg-white/95 border border-slate-200 w-full rounded-xl px-3.5 py-2.5 text-slate-900 font-mono-numbers focus:outline-none focus:border-[#5B4DF4]"
+                />
+                <p className="text-[11px] text-slate-500 leading-relaxed">
+                  Biarkan kosong supaya cukup memakai <strong className="font-mono-numbers text-slate-700">/?lacak</strong> (contoh: <strong className="font-mono-numbers text-slate-700">https://aplikasianda.vercel.app/?lacak</strong>) atau langsung dengan kode <strong className="font-mono-numbers text-slate-700">/?lacak=RFD-1234</strong>. Isi kolom ini hanya jika nanti ingin memakai alamat domain berbeda.
+                </p>
               </div>
 
               {/* Bank Accounts */}

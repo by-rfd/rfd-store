@@ -2,13 +2,14 @@ import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Invoice, StoreProfile, User } from '../../types';
 import { api } from '../../services/api';
-import { formatRupiah, formatDate, getProductionStatusLabel, getPaymentStatusLabel, generateWhatsAppLink } from '../../utils/formatters';
+import { formatRupiah, formatDate, getProductionStatusLabel, getPaymentStatusLabel } from '../../utils/formatters';
+import { getEffectiveDocumentStage, getDocumentStageMeta } from '../../utils/documentFlow';
+import { SendDocumentModal } from './SendDocumentModal';
 import {
   Search,
   Plus,
   Printer,
   Receipt,
-  MessageCircle,
   Eye,
   FileSpreadsheet,
   FileText,
@@ -17,6 +18,7 @@ import {
   Trash2,
   AlertTriangle,
   X,
+  Send,
 } from 'lucide-react';
 import {
   BentoCard,
@@ -67,8 +69,9 @@ export const InvoicesListView: React.FC<Props> = ({
   const [filterProduction, setFilterProduction] = useState<string>('all');
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
-  const [quickPill, setQuickPill] = useState<'all' | 'unpaid_group' | 'paid' | 'urgent'>('all');
+  const [quickPill, setQuickPill] = useState<'all' | 'sales_order' | 'dp_invoice' | 'sales_invoice' | 'urgent'>('all');
 
+  const [sendTarget, setSendTarget] = useState<Invoice | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Invoice | null>(null);
   const [adjustBalances, setAdjustBalances] = useState(true);
   const [deleting, setDeleting] = useState(false);
@@ -90,6 +93,11 @@ export const InvoicesListView: React.FC<Props> = ({
   };
 
   const activeInvoices = invoices.filter((inv) => !inv.isCanceled);
+  const salesOrderCount = activeInvoices.filter((inv) => getEffectiveDocumentStage(inv) === 'sales_order').length;
+  const dpInvoiceCount = activeInvoices.filter((inv) => {
+    const st = getEffectiveDocumentStage(inv);
+    return st === 'down_payment' || st === 'invoice';
+  }).length;
   const unpaidGroupCount = activeInvoices.filter((inv) => ['unpaid', 'dp', 'partial'].includes(inv.paymentStatus)).length;
   const paidCount = activeInvoices.filter((inv) => inv.paymentStatus === 'paid').length;
   const urgentCount = activeInvoices.filter((inv) => inv.priority === 'urgent').length;
@@ -117,13 +125,16 @@ export const InvoicesListView: React.FC<Props> = ({
     const matchDateFrom = !dateFrom || inv.date >= dateFrom;
     const matchDateTo = !dateTo || inv.date <= dateTo;
 
+    const docStage = getEffectiveDocumentStage(inv);
     const matchQuick =
       quickPill === 'all'
         ? true
-        : quickPill === 'unpaid_group'
-        ? !inv.isCanceled && ['unpaid', 'dp', 'partial'].includes(inv.paymentStatus)
-        : quickPill === 'paid'
-        ? inv.paymentStatus === 'paid'
+        : quickPill === 'sales_order'
+        ? !inv.isCanceled && docStage === 'sales_order'
+        : quickPill === 'dp_invoice'
+        ? !inv.isCanceled && (docStage === 'down_payment' || docStage === 'invoice')
+        : quickPill === 'sales_invoice'
+        ? !inv.isCanceled && docStage === 'sales_invoice'
         : inv.priority === 'urgent' && !inv.isCanceled;
 
     return matchSearch && matchPayment && matchProduction && matchDateFrom && matchDateTo && matchQuick;
@@ -339,8 +350,9 @@ export const InvoicesListView: React.FC<Props> = ({
             <div className="bg-[#F4F5F9] p-1 rounded-full inline-flex flex-wrap items-center gap-1 text-xs">
               {[
                 { key: 'all' as const, label: 'Semua', count: invoices.length },
-                { key: 'unpaid_group' as const, label: 'Belum Lunas / DP', count: unpaidGroupCount },
-                { key: 'paid' as const, label: 'Lunas', count: paidCount },
+                { key: 'sales_order' as const, label: 'Sales Order', count: salesOrderCount },
+                { key: 'dp_invoice' as const, label: 'DP / Invoice', count: dpInvoiceCount },
+                { key: 'sales_invoice' as const, label: 'Faktur Lunas', count: paidCount },
                 { key: 'urgent' as const, label: 'Kilat', count: urgentCount, icon: Zap },
               ].map((pill) => {
                 const active = quickPill === pill.key;
@@ -415,10 +427,11 @@ export const InvoicesListView: React.FC<Props> = ({
                 filtered.map((inv, idx) => {
                   const prod = getProductionStatusLabel(inv.productionStatus);
                   const pay = getPaymentStatusLabel(inv.paymentStatus);
+                  const docStage = getEffectiveDocumentStage(inv);
+                  const docMeta = getDocumentStageMeta(docStage);
                   const avatarTone = AVATAR_TONES[idx % AVATAR_TONES.length];
                   const paidRatio =
                     inv.grandTotal > 0 ? Math.min(100, Math.round((inv.totalPaid / inv.grandTotal) * 100)) : 100;
-                  const waText = `Halo ${inv.customerName}, konfirmasi pesanan Anda di ${profile.name} (No: ${inv.invoiceNumber}, Kode Lacak: ${inv.trackingCode}). Total: ${formatRupiah(inv.grandTotal)}, Sisa: ${formatRupiah(inv.remainingBalance)}. Status: ${prod.label}.`;
 
                   return (
                     <motion.tr
@@ -450,8 +463,12 @@ export const InvoicesListView: React.FC<Props> = ({
                             <span className="text-rose-600 font-bold ml-1.5 text-[10px]">· KILAT</span>
                           )}
                         </div>
-                        <div className="text-[11px] text-slate-400 font-mono-numbers">
-                          {formatDate(inv.date)} · {inv.trackingCode}
+                        <div className="text-[11px] text-slate-400 font-mono-numbers flex flex-wrap items-center gap-1">
+                          <span className={`font-sans font-semibold ${docMeta.textColor}`}>{docMeta.shortLabel}</span>
+                          <span>·</span>
+                          <span>{formatDate(inv.date)}</span>
+                          <span>·</span>
+                          <span>{inv.trackingCode}</span>
                         </div>
                       </td>
                       <td className="py-3.5 px-4 max-w-[220px]">
@@ -516,15 +533,14 @@ export const InvoicesListView: React.FC<Props> = ({
                           >
                             <Printer className="w-3.5 h-3.5" />
                           </button>
-                          <a
-                            href={generateWhatsAppLink(inv.customerPhone, waText)}
-                            target="_blank"
-                            rel="noreferrer"
+                          <button
+                            type="button"
+                            onClick={() => setSendTarget(inv)}
                             className="neu-btn p-1.5 text-emerald-600 rounded-full cursor-pointer"
-                            title="Kirim Pesan WA"
+                            title="Kirim Dokumen via WA / Email"
                           >
-                            <MessageCircle className="w-3.5 h-3.5" />
-                          </a>
+                            <Send className="w-3.5 h-3.5" />
+                          </button>
                           {currentUser.role === 'admin' && (
                             <button
                               type="button"
@@ -632,6 +648,17 @@ export const InvoicesListView: React.FC<Props> = ({
               </div>
             </motion.div>
           </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Send Document Modal (WA & Email) */}
+      <AnimatePresence>
+        {sendTarget && (
+          <SendDocumentModal
+            invoice={sendTarget}
+            profile={profile}
+            onClose={() => setSendTarget(null)}
+          />
         )}
       </AnimatePresence>
     </motion.div>

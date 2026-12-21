@@ -9,9 +9,11 @@ import {
   StoreProfile,
   User,
   PaymentMethod,
+  DocumentStage,
 } from '../../types';
 import { api } from '../../services/api';
 import { formatRupiah } from '../../utils/formatters';
+import { DOCUMENT_STAGES } from '../../utils/documentFlow';
 import {
   Plus,
   Trash2,
@@ -54,8 +56,12 @@ export const CreateInvoiceModal: React.FC<Props> = ({
   const [selectedCustomerId, setSelectedCustomerId] = useState(editingInvoice?.customerId || '');
   const [customerName, setCustomerName] = useState(editingInvoice?.customerName || '');
   const [customerPhone, setCustomerPhone] = useState(editingInvoice?.customerPhone || '');
+  const [customerEmail, setCustomerEmail] = useState(editingInvoice?.customerEmail || '');
   const [customerAddress, setCustomerAddress] = useState(editingInvoice?.customerAddress || '');
   const [recipientName, setRecipientName] = useState(editingInvoice?.recipientName || '');
+  const [documentStage, setDocumentStage] = useState<DocumentStage>(
+    editingInvoice?.documentStage || 'sales_order'
+  );
   const [customerSearch, setCustomerSearch] = useState('');
   const [showCustomerDropdown, setShowCustomerDropdown] = useState(false);
 
@@ -127,6 +133,7 @@ export const CreateInvoiceModal: React.FC<Props> = ({
     setSelectedCustomerId(cust.id);
     setCustomerName(cust.name);
     setCustomerPhone(cust.phone);
+    setCustomerEmail(cust.email || '');
     setCustomerAddress(cust.address || '');
     setShowCustomerDropdown(false);
   };
@@ -219,8 +226,13 @@ export const CreateInvoiceModal: React.FC<Props> = ({
   const setQuickPayment = (percentage: number) => {
     if (percentage === 100) {
       setInitialPaymentAmount(grandTotal);
-    } else {
+      setDocumentStage('sales_invoice');
+    } else if (percentage > 0) {
       setInitialPaymentAmount(Math.round((grandTotal * percentage) / 100));
+      setDocumentStage('down_payment');
+    } else {
+      setInitialPaymentAmount(0);
+      setDocumentStage('sales_order');
     }
   };
 
@@ -242,8 +254,10 @@ export const CreateInvoiceModal: React.FC<Props> = ({
       customerId: selectedCustomerId || undefined,
       customerName: customerName.trim(),
       customerPhone: customerPhone.trim(),
+      customerEmail: customerEmail.trim(),
       customerAddress: customerAddress.trim(),
       recipientName: recipientName.trim(),
+      documentStage,
       orderTakerName: currentUser.name,
       cashierId: currentUser.id,
       operatorName: currentUser.name,
@@ -327,11 +341,13 @@ export const CreateInvoiceModal: React.FC<Props> = ({
             </div>
             <div>
               <h2 className="font-display text-base sm:text-lg font-extrabold text-slate-900 tracking-tight">
-                {isEditing ? `Edit Faktur ${editingInvoice?.invoiceNumber}` : 'Buat Faktur Penjualan Baru'}
+                {isEditing
+                  ? `Edit Dokumen ${editingInvoice?.invoiceNumber}`
+                  : 'Buat Pesanan / Sales Order Baru'}
               </h2>
               <p className="text-xs text-slate-500">
-                Petugas: <strong className="text-slate-800">{currentUser.name}</strong> ·{' '}
-                {currentUser.role === 'admin' ? 'Owner' : 'Kasir POS'}
+                Alur: Sales Order → DP → Invoice → Faktur Penjualan · Petugas:{' '}
+                <strong className="text-slate-800">{currentUser.name}</strong>
               </p>
             </div>
           </div>
@@ -433,6 +449,19 @@ export const CreateInvoiceModal: React.FC<Props> = ({
                 />
               </div>
               <div>
+                <label className="block text-slate-600 mb-1 font-semibold">Email Pelanggan (Untuk Kirim Dokumen)</label>
+                <input
+                  type="email"
+                  value={customerEmail}
+                  onChange={(e) => setCustomerEmail(e.target.value)}
+                  placeholder="pelanggan@email.com"
+                  className="neu-input w-full rounded-2xl px-3.5 py-2.5 text-slate-900 focus:outline-none"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div>
                 <label className="block text-slate-600 mb-1 font-semibold">Nama Pengambil (Opsional)</label>
                 <input
                   type="text"
@@ -442,9 +471,6 @@ export const CreateInvoiceModal: React.FC<Props> = ({
                   className="neu-input w-full rounded-2xl px-3.5 py-2.5 text-slate-900 focus:outline-none"
                 />
               </div>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div className="sm:col-span-2">
                 <label className="block text-slate-600 mb-1 font-semibold">Alamat Pelanggan / Pengiriman</label>
                 <input
@@ -455,6 +481,10 @@ export const CreateInvoiceModal: React.FC<Props> = ({
                   className="neu-input w-full rounded-2xl px-3.5 py-2.5 text-slate-900 focus:outline-none"
                 />
               </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="sm:col-span-2" />
               <div>
                 <label className="block text-slate-600 mb-1 font-semibold">Referensi Order (Opsional)</label>
                 <input
@@ -863,7 +893,7 @@ export const CreateInvoiceModal: React.FC<Props> = ({
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="font-display font-bold text-slate-900 text-sm flex items-center gap-2">
                   <CreditCard className="w-4 h-4 text-teal-600" />
-                  <span>Pembayaran Saat Pembuatan (Lunas / DP)</span>
+                  <span>Tahap Dokumen & Pembayaran Awal (Alur Paper.id)</span>
                 </div>
 
                 <div className="flex items-center gap-2">
@@ -872,7 +902,7 @@ export const CreateInvoiceModal: React.FC<Props> = ({
                     onClick={() => setQuickPayment(0)}
                     className="neu-btn px-3.5 py-1.5 rounded-full text-[11px] text-slate-700 font-semibold cursor-pointer"
                   >
-                    Belum Bayar
+                    Sales Order (0%)
                   </button>
                   <button
                     type="button"
@@ -886,9 +916,34 @@ export const CreateInvoiceModal: React.FC<Props> = ({
                     onClick={() => setQuickPayment(100)}
                     className="neu-btn-emerald text-white px-4 py-1.5 rounded-full text-[11px] font-bold cursor-pointer"
                   >
-                    LUNAS 100%
+                    LUNAS (Faktur)
                   </button>
                 </div>
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                {DOCUMENT_STAGES.map((st) => {
+                  const active = documentStage === st.key;
+                  return (
+                    <button
+                      key={st.key}
+                      type="button"
+                      onClick={() => setDocumentStage(st.key)}
+                      className={`px-3 py-2 rounded-xl border text-left transition-all cursor-pointer ${
+                        active
+                          ? 'bg-white border-[#5B4DF4] shadow-xs ring-2 ring-[#5B4DF4]/15'
+                          : 'bg-[#F8F9FC] border-slate-200/80 hover:border-slate-300'
+                      }`}
+                    >
+                      <div className="text-[10px] font-semibold text-slate-400 tabular-nums">
+                        {st.step}. {st.prefix}
+                      </div>
+                      <div className={`text-xs font-bold truncate ${active ? 'text-[#5B4DF4]' : 'text-slate-700'}`}>
+                        {st.shortLabel}
+                      </div>
+                    </button>
+                  );
+                })}
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">

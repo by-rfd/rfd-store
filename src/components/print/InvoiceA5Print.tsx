@@ -1,6 +1,13 @@
 import React, { useRef, useState } from 'react';
-import { Invoice, StoreProfile } from '../../types';
+import { DocumentStage, Invoice, StoreProfile } from '../../types';
 import { formatRupiah, formatDate, formatDateTime, terbilang } from '../../utils/formatters';
+import {
+  DOCUMENT_STAGES,
+  getDocumentStageMeta,
+  getEffectiveDocumentStage,
+  getStageDisplayNumber,
+  getTrackingPortalUrl,
+} from '../../utils/documentFlow';
 import {
   Printer,
   Download,
@@ -16,10 +23,14 @@ import { jsPDF } from 'jspdf';
 interface Props {
   invoice: Invoice;
   profile: StoreProfile;
+  initialStage?: DocumentStage;
   onClose: () => void;
 }
 
-export const InvoiceA5Print: React.FC<Props> = ({ invoice, profile, onClose }) => {
+export const InvoiceA5Print: React.FC<Props> = ({ invoice, profile, initialStage, onClose }) => {
+  const [docStage, setDocStage] = useState<DocumentStage>(
+    initialStage || getEffectiveDocumentStage(invoice)
+  );
   const [showBankInfo, setShowBankInfo] = useState(true);
   const [showSignature, setShowSignature] = useState(true);
   const [orientation, setOrientation] = useState<'portrait' | 'landscape'>(
@@ -28,6 +39,11 @@ export const InvoiceA5Print: React.FC<Props> = ({ invoice, profile, onClose }) =
   const [downloadingPdf, setDownloadingPdf] = useState(false);
   const [pdfError, setPdfError] = useState<string | null>(null);
   const printRef = useRef<HTMLDivElement>(null);
+
+  const stageMeta = getDocumentStageMeta(docStage);
+  const displayDocNumber = getStageDisplayNumber(invoice, docStage);
+  const trackingUrl = getTrackingPortalUrl(invoice.trackingCode, profile);
+  const isPaidSalesInvoice = docStage === 'sales_invoice' && (invoice.remainingBalance || 0) <= 0 && !invoice.isCanceled;
 
   const handlePrint = () => {
     window.print();
@@ -83,8 +99,9 @@ export const InvoiceA5Print: React.FC<Props> = ({ invoice, profile, onClose }) =
         heightLeft -= pageHeight;
       }
 
-      const safeNo = (invoice.invoiceNumber || 'Invoice').replace(/[^a-zA-Z0-9_-]/g, '_');
-      pdf.save(`Invoice-${safeNo}-A5-${orientation}.pdf`);
+      const safeNo = displayDocNumber.replace(/[^a-zA-Z0-9_-]/g, '_');
+      const safeStage = stageMeta.shortLabel.replace(/[^a-zA-Z0-9]+/g, '_');
+      pdf.save(`${safeStage}-${safeNo}-A5-${orientation}.pdf`);
     } catch (err) {
       console.error('Failed to generate A5 PDF:', err);
       setPdfError('Gagal membuat file PDF. Silakan coba lagi atau gunakan tombol Cetak.');
@@ -119,15 +136,29 @@ export const InvoiceA5Print: React.FC<Props> = ({ invoice, profile, onClose }) =
             </div>
             <div>
               <h3 className="font-display font-extrabold text-slate-900 text-sm">
-                Faktur Penjualan A5 {isLandscape ? 'Landscape (210 x 148 mm)' : 'Portrait (148 x 210 mm)'}
+                {stageMeta.docTitle} A5 {isLandscape ? 'Landscape (210 x 148 mm)' : 'Portrait (148 x 210 mm)'}
               </h3>
               <p className="text-slate-500 text-[11px]">
-                Format faktur resmi {profile.name} siap cetak & unduh PDF
+                No. {displayDocNumber} · Siap cetak & unduh PDF
               </p>
             </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            {/* Document Stage Selector (Paper.id Flow) */}
+            <select
+              value={docStage}
+              onChange={(e) => setDocStage(e.target.value as DocumentStage)}
+              aria-label="Jenis Dokumen"
+              className="neu-btn rounded-full px-3.5 py-2 text-slate-800 font-semibold focus:outline-none cursor-pointer"
+            >
+              {DOCUMENT_STAGES.map((st) => (
+                <option key={st.key} value={st.key}>
+                  {st.step}. {st.label}
+                </option>
+              ))}
+            </select>
+
             {/* Orientation Selector Pill */}
             <div className="neu-inset p-1 rounded-full inline-flex items-center gap-1">
               <button
@@ -277,8 +308,15 @@ export const InvoiceA5Print: React.FC<Props> = ({ invoice, profile, onClose }) =
 
                 {/* Shop address and title */}
                 <div className="pl-2.5 border-l border-slate-300">
-                  <div className="font-sans font-extrabold text-[15px] tracking-tight uppercase text-slate-900 leading-none">
-                    FAKTUR PENJUALAN
+                  <div className="flex items-center gap-2">
+                    <div className="font-sans font-extrabold text-[15px] tracking-tight uppercase text-slate-900 leading-none">
+                      {stageMeta.docTitle}
+                    </div>
+                    {isPaidSalesInvoice && (
+                      <span className="border border-emerald-600 text-emerald-700 font-sans font-extrabold text-[8px] px-1.5 py-0.5 rounded uppercase tracking-wider">
+                        LUNAS
+                      </span>
+                    )}
                   </div>
                   <div className="font-sans font-bold text-xs text-indigo-700 uppercase tracking-tight mt-0.5">
                     {profile.name}
@@ -305,11 +343,11 @@ export const InvoiceA5Print: React.FC<Props> = ({ invoice, profile, onClose }) =
                   <tbody>
                     <tr className="align-top">
                       <td className="pr-1.5 py-[1px] text-slate-500 font-medium whitespace-nowrap">
-                        No Transaksi
+                        No. Dokumen
                       </td>
                       <td className="w-2.5 text-center py-[1px] text-slate-400">:</td>
                       <td className="pl-1 py-[1px] font-sans font-extrabold text-slate-900 tabular-nums whitespace-nowrap">
-                        {invoice.invoiceNumber}
+                        {displayDocNumber}
                       </td>
                     </tr>
                     <tr className="align-top">
@@ -614,7 +652,10 @@ export const InvoiceA5Print: React.FC<Props> = ({ invoice, profile, onClose }) =
               } border-t border-slate-200 flex flex-wrap justify-between items-center text-[8.5px] text-slate-500`}
             >
               <div>
-                {profile.footerReceipt || 'Terimakasih sudah mempercayakan rfd sebagai tempat produksi anda.'}
+                <div>{profile.footerReceipt || 'Terimakasih sudah mempercayakan rfd sebagai tempat produksi anda.'}</div>
+                <div className="text-[7.5px] text-indigo-700 font-medium mt-0.5">
+                  Lacak pesanan: {trackingUrl}
+                </div>
               </div>
               <div className="font-mono-numbers">
                 Tanggal cetak : {formatDateTime(new Date().toISOString())} &nbsp;&nbsp;&nbsp; User :{' '}

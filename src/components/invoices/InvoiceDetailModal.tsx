@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Invoice, StoreProfile, Account, User, ProductionStatus } from '../../types';
+import { Invoice, StoreProfile, Account, User, ProductionStatus, DocumentStage } from '../../types';
 import { api } from '../../services/api';
 import {
   formatRupiah,
@@ -8,14 +8,19 @@ import {
   formatDateTime,
   getProductionStatusLabel,
   getPaymentStatusLabel,
-  generateWhatsAppLink,
 } from '../../utils/formatters';
+import {
+  DOCUMENT_STAGES,
+  getDocumentStageIndex,
+  getDocumentStageMeta,
+  getEffectiveDocumentStage,
+  getStageDisplayNumber,
+} from '../../utils/documentFlow';
 import {
   X,
   Printer,
   Receipt,
   CreditCard,
-  MessageCircle,
   Copy,
   Check,
   UploadCloud,
@@ -30,9 +35,12 @@ import {
   History,
   QrCode,
   Trash2,
+  Send,
+  ArrowRight,
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { modalBackdropVariants, modalPanelVariants } from '../ui/MotionPrimitives';
+import { SendDocumentModal } from './SendDocumentModal';
 
 interface Props {
   invoice: Invoice;
@@ -91,9 +99,40 @@ export const InvoiceDetailModal: React.FC<Props> = ({
 
   const [historyTab, setHistoryTab] = useState<'status' | 'audit'>('status');
   const [message, setMessage] = useState<{ text: string; type: 'success' | 'error' } | null>(null);
+  const [sendModalStage, setSendModalStage] = useState<DocumentStage | null>(null);
+  const [transitioningStage, setTransitioningStage] = useState(false);
 
   const prodStatus = getProductionStatusLabel(invoice.productionStatus);
   const payStatus = getPaymentStatusLabel(invoice.paymentStatus);
+  const currentDocStage = getEffectiveDocumentStage(invoice);
+  const currentDocStageIdx = getDocumentStageIndex(currentDocStage);
+  const currentDocMeta = getDocumentStageMeta(currentDocStage);
+
+  const handleTransitionStage = async (target: DocumentStage) => {
+    setTransitioningStage(true);
+    setMessage(null);
+    try {
+      await api.transitionDocumentStage(invoice.id, target, currentUser.name);
+      if (target === 'sales_invoice') {
+        confetti({ particleCount: 70, spread: 70 });
+      }
+      setMessage({
+        text: `Dokumen berhasil diperbarui ke tahap ${getDocumentStageMeta(target).label}.`,
+        type: 'success',
+      });
+      onRefresh();
+    } catch (err: any) {
+      setMessage({ text: err.message || 'Gagal memperbarui tahap dokumen.', type: 'error' });
+    } finally {
+      setTransitioningStage(false);
+    }
+  };
+
+  const openPaymentFor = (amount: number, note: string) => {
+    setPaymentAmount(Math.max(0, Math.min(amount, invoice.remainingBalance)));
+    setPaymentNote(note);
+    setShowPaymentForm(true);
+  };
 
   const copyTracking = () => {
     navigator.clipboard.writeText(invoice.trackingCode);
@@ -267,8 +306,6 @@ export const InvoiceDetailModal: React.FC<Props> = ({
     }
   };
 
-  const waMessage = `Halo ${invoice.customerName},\nTerima kasih telah memesan di ${profile.name}.\n\n*No. Transaksi:* ${invoice.invoiceNumber}\n*Kode Lacak Pesanan:* ${invoice.trackingCode}\n*Total Tagihan:* ${formatRupiah(invoice.grandTotal)}\n*Total Terbayar:* ${formatRupiah(invoice.totalPaid)}\n*Sisa Tagihan:* ${formatRupiah(invoice.remainingBalance)}\n*Status Pengerjaan:* ${prodStatus.label}\n\nAnda dapat memantau status pesanan dan mengunggah file desain langsung di portal lacak kami menggunakan kode lacak di atas.\n\nSalam,\n*${profile.name}*`;
-
   return (
     <motion.div
       variants={modalBackdropVariants}
@@ -322,15 +359,14 @@ export const InvoiceDetailModal: React.FC<Props> = ({
               <Printer className="w-3.5 h-3.5" />
               <span>Faktur A5</span>
             </button>
-            <a
-              href={generateWhatsAppLink(invoice.customerPhone, waMessage)}
-              target="_blank"
-              rel="noreferrer"
-              className="neu-btn-emerald text-white text-xs px-3 py-2 rounded-xl flex items-center gap-1.5 font-semibold"
+            <button
+              type="button"
+              onClick={() => setSendModalStage(currentDocStage)}
+              className="neu-btn-emerald text-white text-xs px-3.5 py-2 rounded-xl flex items-center gap-1.5 font-semibold cursor-pointer whitespace-nowrap"
             >
-              <MessageCircle className="w-3.5 h-3.5" />
-              <span>WA</span>
-            </a>
+              <Send className="w-3.5 h-3.5" />
+              <span>Kirim WA / Email</span>
+            </button>
             <button
               onClick={onClose}
               className="neu-btn p-2 rounded-xl text-slate-500 hover:text-slate-900 cursor-pointer"
@@ -363,6 +399,134 @@ export const InvoiceDetailModal: React.FC<Props> = ({
 
         {/* Scrollable Bento Content */}
         <div className="overflow-y-auto p-5 sm:p-6 space-y-5 flex-1 text-xs">
+          {/* Paper.id 4-Stage Document Workflow Stepper */}
+          {!invoice.isCanceled && (
+            <div className="bento-card p-4 sm:p-5 rounded-2xl space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <div className="font-display font-bold text-slate-900 text-sm">
+                    Alur Dokumen Penjualan · {currentDocMeta.label}
+                  </div>
+                  <div className="text-[11px] text-slate-500 mt-0.5 font-mono-numbers">
+                    No. {getStageDisplayNumber(invoice, currentDocStage)} · {currentDocMeta.description}
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  {currentDocStage === 'sales_order' && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          openPaymentFor(Math.round(invoice.grandTotal * 0.5), 'Pembayaran Uang Muka (DP 50%)')
+                        }
+                        className="neu-btn px-3 py-1.5 rounded-xl text-amber-700 font-semibold cursor-pointer flex items-center gap-1"
+                      >
+                        <CreditCard className="w-3.5 h-3.5" />
+                        <span>Bayar DP</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={transitioningStage}
+                        onClick={() => handleTransitionStage('invoice')}
+                        className="neu-btn-primary text-white px-3 py-1.5 rounded-xl font-semibold cursor-pointer flex items-center gap-1 disabled:opacity-50"
+                      >
+                        <span>Terbitkan Invoice</span>
+                        <ArrowRight className="w-3.5 h-3.5" />
+                      </button>
+                    </>
+                  )}
+                  {currentDocStage === 'down_payment' && (
+                    <>
+                      <button
+                        type="button"
+                        disabled={transitioningStage}
+                        onClick={() => handleTransitionStage('invoice')}
+                        className="neu-btn px-3 py-1.5 rounded-xl text-[#5B4DF4] font-semibold cursor-pointer flex items-center gap-1 disabled:opacity-50"
+                      >
+                        <span>Terbitkan Invoice</span>
+                        <ArrowRight className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => openPaymentFor(invoice.remainingBalance, 'Pelunasan sisa tagihan')}
+                        className="neu-btn-emerald text-white px-3 py-1.5 rounded-xl font-semibold cursor-pointer flex items-center gap-1"
+                      >
+                        <CreditCard className="w-3.5 h-3.5" />
+                        <span>Lunasi Tagihan</span>
+                      </button>
+                    </>
+                  )}
+                  {currentDocStage === 'invoice' && invoice.remainingBalance > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => openPaymentFor(invoice.remainingBalance, 'Pelunasan Invoice')}
+                      className="neu-btn-emerald text-white px-3 py-1.5 rounded-xl font-semibold cursor-pointer flex items-center gap-1"
+                    >
+                      <CreditCard className="w-3.5 h-3.5" />
+                      <span>Catat Pelunasan</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setSendModalStage(currentDocStage)}
+                    className="neu-btn px-3 py-1.5 rounded-xl text-emerald-700 font-semibold cursor-pointer flex items-center gap-1"
+                  >
+                    <Send className="w-3.5 h-3.5" />
+                    <span>Kirim {currentDocMeta.shortLabel}</span>
+                  </button>
+                </div>
+              </div>
+
+              <div className="relative">
+                <div className="hidden sm:block absolute top-4 left-8 right-8 h-1.5 bg-slate-100 rounded-full" />
+                <motion.div
+                  initial={{ scaleX: 0 }}
+                  animate={{ scaleX: currentDocStageIdx / (DOCUMENT_STAGES.length - 1) }}
+                  transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
+                  style={{ originX: 0 }}
+                  className="hidden sm:block absolute top-4 left-8 right-8 h-1.5 bg-gradient-to-r from-slate-800 via-[#5B4DF4] to-emerald-500 rounded-full"
+                />
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 relative z-10">
+                  {DOCUMENT_STAGES.map((st, idx) => {
+                    const isDone = idx < currentDocStageIdx || (currentDocStage === 'sales_invoice' && idx === 3);
+                    const isCurrent = idx === currentDocStageIdx;
+                    return (
+                      <button
+                        key={st.key}
+                        type="button"
+                        onClick={() => setSendModalStage(st.key)}
+                        title={`Kirim dokumen ${st.label} via WA / Email`}
+                        className="flex flex-col items-start sm:items-center text-left sm:text-center group cursor-pointer"
+                      >
+                        <div
+                          className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold mb-1.5 transition-transform group-hover:scale-105 ${
+                            isDone
+                              ? 'bg-emerald-600 text-white shadow-sm'
+                              : isCurrent
+                              ? 'bg-[#5B4DF4] text-white ring-4 ring-indigo-100 shadow-sm'
+                              : 'bg-white border border-slate-200 text-slate-400'
+                          }`}
+                        >
+                          {isDone ? <Check className="w-4 h-4" /> : st.step}
+                        </div>
+                        <div
+                          className={`text-xs font-bold leading-tight ${
+                            isCurrent ? 'text-[#5B4DF4]' : isDone ? 'text-emerald-700' : 'text-slate-500'
+                          }`}
+                        >
+                          {st.shortLabel}
+                        </div>
+                        <div className="text-[10px] text-slate-400 font-mono-numbers mt-0.5 truncate max-w-full">
+                          {getStageDisplayNumber(invoice, st.key)}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          )}
+
           {/* Status & Action Bar */}
           <div className="bento-card p-4 sm:p-5 rounded-2xl flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3 text-xs">
@@ -615,6 +779,11 @@ export const InvoiceDetailModal: React.FC<Props> = ({
               <div>
                 WhatsApp: <strong className="text-slate-900 font-mono-numbers">{invoice.customerPhone}</strong>
               </div>
+              {invoice.customerEmail && (
+                <div>
+                  Email: <strong className="text-slate-900">{invoice.customerEmail}</strong>
+                </div>
+              )}
               {invoice.customerAddress && (
                 <div>
                   Alamat: <span className="text-slate-700">{invoice.customerAddress}</span>
@@ -1008,6 +1177,18 @@ export const InvoiceDetailModal: React.FC<Props> = ({
                 </div>
               </motion.div>
             </motion.div>
+          )}
+        </AnimatePresence>
+
+        {/* Send Document Modal (WA & Email) */}
+        <AnimatePresence>
+          {sendModalStage && (
+            <SendDocumentModal
+              invoice={invoice}
+              profile={profile}
+              initialStage={sendModalStage}
+              onClose={() => setSendModalStage(null)}
+            />
           )}
         </AnimatePresence>
 

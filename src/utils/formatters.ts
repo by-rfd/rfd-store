@@ -48,6 +48,11 @@ export function generateWhatsAppLink(phone: string, text: string): string {
   return `https://wa.me/${clean}?text=${encodeURIComponent(text)}`;
 }
 
+export function generateEmailLink(email: string, subject: string, body: string): string {
+  const to = (email || '').trim();
+  return `mailto:${encodeURIComponent(to)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+}
+
 // Terbilang dalam Bahasa Indonesia (contoh: 300000 -> "Tiga Ratus Ribu Rupiah")
 export function terbilang(n: number): string {
   const bilangan = [

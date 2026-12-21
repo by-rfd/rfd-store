@@ -386,10 +386,21 @@ async function createNotification(payload: {
 }
 
 function buildPublicTrackingPayload(inv: any, staffUids: string[]) {
+  const effectiveStage =
+    inv.paymentStatus === 'paid' || ((Number(inv.grandTotal) || 0) > 0 && (Number(inv.remainingBalance) || 0) <= 0 && (Number(inv.totalPaid) || 0) > 0)
+      ? 'sales_invoice'
+      : inv.documentStage === 'invoice'
+      ? 'invoice'
+      : (Number(inv.totalPaid) || 0) > 0 || inv.paymentStatus === 'dp' || inv.paymentStatus === 'partial'
+      ? 'down_payment'
+      : inv.documentStage || 'sales_order';
+
   return stripUndefined({
     invoiceId: inv.id,
     invoiceNumber: inv.invoiceNumber,
     trackingCode: inv.trackingCode,
+    documentStage: effectiveStage,
+    salesOrderNumber: inv.salesOrderNumber || `SO-${inv.invoiceNumber}`,
     date: inv.date,
     estimatedCompletion: inv.estimatedCompletion || '',
     customerName: inv.customerName,
@@ -503,6 +514,7 @@ export const api = {
       footerReceipt: 'Terimakasih sudah mempercayakan rfd sebagai tempat produksi anda.',
       thermalWidth: 58,
       a5Orientation: 'portrait',
+      trackingPortalUrl: '',
       enableStockTracking: true,
       currencySymbol: 'Rp',
       cashierAutoPrint: false,
@@ -532,6 +544,7 @@ export const api = {
           address: pub.pickupLocation ?? fallback.address,
           whatsapp: pub.whatsapp ?? fallback.whatsapp,
           website: pub.website ?? fallback.website,
+          trackingPortalUrl: pub.trackingPortalUrl || fallback.trackingPortalUrl || '',
           logoUrl: pub.logoUrl || '',
           storePhotoUrl: pub.storePhotoUrl || '',
           qrisUrl: pub.qrisUrl || '',
@@ -577,6 +590,7 @@ export const api = {
       footerReceipt: merged.footerReceipt || '',
       thermalWidth: Number(merged.thermalWidth) === 80 ? 80 : 58,
       a5Orientation: merged.a5Orientation === 'landscape' ? 'landscape' : 'portrait',
+      trackingPortalUrl: String(merged.trackingPortalUrl || '').trim().slice(0, 200),
       enableStockTracking: Boolean(merged.enableStockTracking),
       currencySymbol: merged.currencySymbol || 'Rp',
       cashierAutoPrint: Boolean(merged.cashierAutoPrint),
@@ -593,6 +607,7 @@ export const api = {
       pickupLocation: merged.address || '',
       whatsapp: merged.whatsapp || '',
       website: merged.website || '',
+      trackingPortalUrl: String(merged.trackingPortalUrl || '').trim().slice(0, 200),
       logoUrl: merged.logoUrl || '',
       storePhotoUrl: merged.storePhotoUrl || '',
       qrisUrl: merged.qrisUrl || '',
@@ -1007,6 +1022,15 @@ export const api = {
     const remainingBalance = Math.max(0, grandTotal - totalPaid);
     const paymentStatus =
       totalPaid >= grandTotal && grandTotal > 0 ? 'paid' : totalPaid > 0 ? 'dp' : 'unpaid';
+    const initialDocumentStage =
+      paymentStatus === 'paid'
+        ? 'sales_invoice'
+        : body.documentStage === 'invoice'
+        ? 'invoice'
+        : paymentStatus === 'dp'
+        ? 'down_payment'
+        : 'sales_order';
+    const salesOrderNumber = body.salesOrderNumber || `SO-${invoiceNumber}`;
     const initialProdStatus =
       body.productionStatus || (paymentStatus === 'unpaid' ? 'wait_dp' : 'queued');
 
@@ -1020,12 +1044,17 @@ export const api = {
       id,
       invoiceNumber,
       trackingCode,
+      documentStage: initialDocumentStage,
+      salesOrderNumber,
+      invoiceIssuedAt: initialDocumentStage === 'invoice' || initialDocumentStage === 'sales_invoice' ? nowIso : '',
+      salesInvoiceIssuedAt: initialDocumentStage === 'sales_invoice' ? nowIso : '',
       date: body.date || today,
       dueDate: body.dueDate || '',
       estimatedCompletion: body.estimatedCompletion || '',
       customerId,
       customerName: String(body.customerName).slice(0, 160),
       customerPhone: String(body.customerPhone).slice(0, 40),
+      customerEmail: String(body.customerEmail || matchedCustomer?.email || '').trim().slice(0, 160),
       customerAddress: String(body.customerAddress || '').slice(0, 300),
       recipientName: String(body.recipientName || '').slice(0, 120),
       orderTakerName: String(body.orderTakerName || 'Kasir').slice(0, 120),
@@ -1191,6 +1220,7 @@ export const api = {
       customerId: body.customerId ?? existing.customerId ?? '',
       customerName: String(body.customerName ?? existing.customerName).slice(0, 160),
       customerPhone: String(body.customerPhone ?? existing.customerPhone).slice(0, 40),
+      customerEmail: String(body.customerEmail ?? existing.customerEmail ?? '').trim().slice(0, 160),
       customerAddress: String(body.customerAddress ?? existing.customerAddress ?? '').slice(0, 300),
       recipientName: String(body.recipientName ?? existing.recipientName ?? '').slice(0, 120),
       customerNotes: String(body.customerNotes ?? existing.customerNotes ?? '').slice(0, 1000),
@@ -1211,6 +1241,10 @@ export const api = {
       grandTotal,
       remainingBalance,
       paymentStatus,
+      documentStage:
+        paymentStatus === 'paid'
+          ? 'sales_invoice'
+          : body.documentStage ?? existing.documentStage ?? (totalPaid > 0 ? 'down_payment' : 'sales_order'),
       priority: body.priority ?? existing.priority ?? 'normal',
       auditLogs: [
         ...(existing.auditLogs || []).slice(-98),
@@ -1298,6 +1332,20 @@ export const api = {
     const nextRemaining = Math.max(0, inv.grandTotal - nextTotalPaid);
     const nextPaymentStatus =
       nextRemaining <= 0 ? 'paid' : nextTotalPaid > 0 ? 'dp' : 'unpaid';
+    const nextDocumentStage =
+      nextRemaining <= 0
+        ? 'sales_invoice'
+        : inv.documentStage === 'invoice'
+        ? 'invoice'
+        : nextTotalPaid > 0
+        ? 'down_payment'
+        : inv.documentStage || 'sales_order';
+    const nextInvoiceIssuedAt =
+      nextDocumentStage === 'invoice' || nextDocumentStage === 'sales_invoice'
+        ? inv.invoiceIssuedAt || nowIso
+        : inv.invoiceIssuedAt || '';
+    const nextSalesInvoiceIssuedAt =
+      nextDocumentStage === 'sales_invoice' ? inv.salesInvoiceIssuedAt || nowIso : inv.salesInvoiceIssuedAt || '';
 
     const nextAudit = [
       ...(inv.auditLogs || []).slice(-98),
@@ -1305,7 +1353,7 @@ export const api = {
         action: 'PAYMENT',
         timestamp: nowIso,
         userName: payEntry.cashierName,
-        details: `Terima pembayaran ${payEntry.method.toUpperCase()} Rp ${amount.toLocaleString('id-ID')} via ${targetAcc.name}`,
+        details: `Terima pembayaran ${payEntry.method.toUpperCase()} Rp ${amount.toLocaleString('id-ID')} via ${targetAcc.name}${nextRemaining <= 0 ? ' · LUNAS (Faktur Penjualan diterbitkan)' : ' · Uang Muka (DP)'}`,
       },
     ];
 
@@ -1316,6 +1364,9 @@ export const api = {
         totalPaid: nextTotalPaid,
         remainingBalance: nextRemaining,
         paymentStatus: nextPaymentStatus,
+        documentStage: nextDocumentStage,
+        invoiceIssuedAt: nextInvoiceIssuedAt,
+        salesInvoiceIssuedAt: nextSalesInvoiceIssuedAt,
         auditLogs: nextAudit,
         updatedAt: serverTimestamp(),
       });
@@ -1331,6 +1382,7 @@ export const api = {
             totalPaid: nextTotalPaid,
             remainingBalance: nextRemaining,
             paymentStatus: nextPaymentStatus,
+            documentStage: nextDocumentStage,
           },
           roster.uids
         )
@@ -1347,6 +1399,67 @@ export const api = {
 
       const updated = await api.getInvoice(invoiceId);
       return { success: true, invoice: updated, payment: payEntry };
+    } catch (err) {
+      handleFirestoreError(err, OperationType.UPDATE, `invoices/${invoiceId}`);
+    }
+  },
+
+  transitionDocumentStage: async (
+    invoiceId: string,
+    targetStage: 'sales_order' | 'down_payment' | 'invoice' | 'sales_invoice',
+    operatorName: string
+  ) => {
+    const inv = await api.getInvoice(invoiceId);
+    const roster = await getActiveStaffRoster();
+    const nowIso = new Date().toISOString();
+
+    const stageLabels: Record<string, string> = {
+      sales_order: 'Sales Order (SO)',
+      down_payment: 'Bukti Uang Muka (DP)',
+      invoice: 'Invoice Tagihan',
+      sales_invoice: 'Faktur Penjualan (Lunas)',
+    };
+
+    const nextInvoiceIssuedAt =
+      targetStage === 'invoice' || targetStage === 'sales_invoice'
+        ? inv.invoiceIssuedAt || nowIso
+        : inv.invoiceIssuedAt || '';
+    const nextSalesInvoiceIssuedAt =
+      targetStage === 'sales_invoice' ? inv.salesInvoiceIssuedAt || nowIso : inv.salesInvoiceIssuedAt || '';
+
+    const nextAudit = [
+      ...(inv.auditLogs || []).slice(-98),
+      {
+        action: 'DOCUMENT_STAGE',
+        timestamp: nowIso,
+        userName: operatorName,
+        details: `Dokumen diubah ke tahap "${stageLabels[targetStage] || targetStage}"`,
+      },
+    ];
+
+    try {
+      const batch = writeBatch(db);
+      batch.update(doc(db, 'invoices', invoiceId), {
+        documentStage: targetStage,
+        invoiceIssuedAt: nextInvoiceIssuedAt,
+        salesInvoiceIssuedAt: nextSalesInvoiceIssuedAt,
+        auditLogs: nextAudit,
+        updatedAt: serverTimestamp(),
+      });
+      batch.update(
+        doc(db, 'publicTracking', inv.trackingCode),
+        buildPublicTrackingPayload(
+          {
+            ...inv,
+            documentStage: targetStage,
+          },
+          roster.uids
+        )
+      );
+      await batch.commit();
+
+      const updated = await api.getInvoice(invoiceId);
+      return { success: true, invoice: updated };
     } catch (err) {
       handleFirestoreError(err, OperationType.UPDATE, `invoices/${invoiceId}`);
     }

@@ -43,10 +43,13 @@ export interface StoreProfile {
   footerReceipt: string;
   thermalWidth: number;
   a5Orientation?: 'portrait' | 'landscape';
+  trackingPortalUrl?: string;
   enableStockTracking: boolean;
   currencySymbol: string;
   cashierAutoPrint: boolean;
 }
+
+export type DocumentStage = 'sales_order' | 'down_payment' | 'invoice' | 'sales_invoice';
 
 export type UnitType = 'pcs' | 'lembar' | 'rim' | 'meter' | 'm2' | 'box' | 'set' | 'paket' | 'buku' | 'roll' | string;
 
@@ -131,12 +134,17 @@ export interface Invoice {
   id: string;
   invoiceNumber: string;
   trackingCode: string;
+  documentStage?: DocumentStage;
+  salesOrderNumber?: string;
+  invoiceIssuedAt?: string;
+  salesInvoiceIssuedAt?: string;
   date: string;
   dueDate?: string;
   estimatedCompletion?: string;
   customerId?: string;
   customerName: string;
   customerPhone: string;
+  customerEmail?: string;
   customerAddress?: string;
   recipientName?: string;
   orderTakerName: string;
